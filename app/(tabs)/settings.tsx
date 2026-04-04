@@ -1,18 +1,18 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import * as Haptics from 'expo-haptics';
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
+import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { defaultExpenseCategories } from '@/constants/budget';
 import { Fonts } from '@/constants/theme';
 import { customCategoriesQuery, db, monthlyBudgetQuery, setMonthlyBudget } from '@/db';
-import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import migrations from '@/drizzle/migrations';
+import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import { formatCurrency } from '@/lib/budget';
 
 export default function LibraryScreen() {
@@ -57,46 +57,7 @@ export default function LibraryScreen() {
           <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Library</ThemedText>
         </View>
 
-        <View style={styles.introCluster}>
-          <View
-            style={[
-              styles.featureCard,
-              {
-                backgroundColor: colors.surfaceMuted,
-                borderColor: colors.border,
-              },
-            ]}>
-            <ThemedText style={[styles.cardEyebrow, { color: colors.textMuted }]}>System</ThemedText>
-            <ThemedText style={[styles.featureTitle, { color: colors.textPrimary }]}>
-              Keep budgets here. Move deeper for categories and backups.
-            </ThemedText>
-          </View>
-
-          <View
-            style={[
-              styles.miniFeatureCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                shadowColor: colors.shadow,
-                shadowOpacity: isDark ? 0.18 : 0.08,
-              },
-            ]}>
-            <ThemedText style={[styles.cardEyebrow, { color: colors.textMuted }]}>Categories</ThemedText>
-            <ThemedText style={[styles.miniFeatureValue, { color: colors.textPrimary }]}>{allCategories.length}</ThemedText>
-          </View>
-        </View>
-
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              shadowColor: colors.shadow,
-              shadowOpacity: isDark ? 0.18 : 0.08,
-            },
-          ]}>
+        <View style={styles.card}>
           <View style={[styles.cardAccent, { backgroundColor: colors.accentStrong }]} />
           <View style={styles.cardIntro}>
             <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Monthly target</ThemedText>
@@ -241,21 +202,19 @@ const styles = StyleSheet.create({
     lineHeight: 38,
   },
   card: {
-    borderRadius: 26,
-    borderWidth: 1,
     gap: 14,
     padding: 18,
     shadowOffset: { width: 0, height: 8 },
     shadowRadius: 18,
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   cardAccent: {
     borderBottomLeftRadius: 16,
     height: 22,
     position: 'absolute',
-    right: 0,
+    right: -18,
     top: 0,
-    width: 56,
+    width: 74,
   },
   cardIntro: { gap: 6 },
   sectionTitle: {

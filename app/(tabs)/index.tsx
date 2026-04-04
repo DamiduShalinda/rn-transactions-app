@@ -23,7 +23,7 @@ import {
 } from '@/db';
 import migrations from '@/drizzle/migrations';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
-import { formatCurrency, getRemainingBudget, getSpentThisMonth } from '@/lib/budget';
+import { formatCurrency, getBudgetRelevantExpenses, getRemainingBudget, getSpentThisMonth } from '@/lib/budget';
 
 export default function TodayScreen() {
   const insets = useSafeAreaInsets();
@@ -43,29 +43,33 @@ export default function TodayScreen() {
   );
 
   const monthlyBudgetCents = budgetRows[0]?.monthlyBudgetCents ?? null;
+  const budgetRelevantMonthExpenses = useMemo(
+    () => getBudgetRelevantExpenses(currentMonthExpenses),
+    [currentMonthExpenses],
+  );
   const spentThisMonthCents = getSpentThisMonth(currentMonthExpenses);
   const remainingBudgetCents =
     monthlyBudgetCents === null ? null : getRemainingBudget(monthlyBudgetCents, spentThisMonthCents);
   const budgetProgress = monthlyBudgetCents ? Math.min(spentThisMonthCents / monthlyBudgetCents, 1) : 0;
   const isOverBudget = monthlyBudgetCents !== null && (remainingBudgetCents ?? 0) < 0;
   const averageSpendCents =
-    currentMonthExpenses.length > 0 ? Math.round(spentThisMonthCents / currentMonthExpenses.length) : 0;
+    budgetRelevantMonthExpenses.length > 0 ? Math.round(spentThisMonthCents / budgetRelevantMonthExpenses.length) : 0;
   const highestSpendCents =
-    currentMonthExpenses.length > 0
-      ? currentMonthExpenses.reduce((max, expense) => Math.max(max, expense.amountCents), 0)
+    budgetRelevantMonthExpenses.length > 0
+      ? budgetRelevantMonthExpenses.reduce((max, expense) => Math.max(max, expense.amountCents), 0)
       : 0;
 
   const categoryHighlights = useMemo(() => {
     const totals = new Map<string, number>();
 
-    for (const expense of currentMonthExpenses) {
+    for (const expense of budgetRelevantMonthExpenses) {
       totals.set(expense.category, (totals.get(expense.category) ?? 0) + expense.amountCents);
     }
 
     return Array.from(totals.entries())
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3);
-  }, [currentMonthExpenses]);
+  }, [budgetRelevantMonthExpenses]);
   const topCategoryTotalCents = categoryHighlights[0]?.[1] ?? 0;
 
   async function handleSaveExpense(input: {
@@ -73,6 +77,8 @@ export default function TodayScreen() {
     amountCents: number;
     category: string;
     spentAt: Date;
+    type: 'expense' | 'loan';
+    paymentStatus: 'paid' | 'unpaid';
   }) {
     setMutationError(null);
     await createExpense(input);
@@ -139,7 +145,7 @@ export default function TodayScreen() {
                 <ThemedText style={[styles.metricNote, { color: colors.textSecondary }]}>
                   {currentMonthExpenses.length === 0
                     ? 'No entries logged yet.'
-                    : `${currentMonthExpenses.length} entries shaping this month.`}
+                    : `${budgetRelevantMonthExpenses.length} counted entries shaping this month.`}
                 </ThemedText>
               </View>
 
@@ -147,14 +153,14 @@ export default function TodayScreen() {
                 <View style={[styles.statChipCard, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
                   <ThemedText style={[styles.metricLabel, { color: colors.textMuted }]}>Average</ThemedText>
                   <ThemedText style={[styles.metricValue, { color: colors.textPrimary }]}>
-                    {currentMonthExpenses.length === 0 ? '—' : formatCurrency(averageSpendCents)}
+                    {budgetRelevantMonthExpenses.length === 0 ? '—' : formatCurrency(averageSpendCents)}
                   </ThemedText>
                 </View>
 
                 <View style={[styles.statChipCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                   <ThemedText style={[styles.metricLabel, { color: colors.textMuted }]}>Entries</ThemedText>
                   <ThemedText style={[styles.metricValue, { color: colors.textPrimary }]}>
-                    {currentMonthExpenses.length}
+                    {budgetRelevantMonthExpenses.length}
                   </ThemedText>
                 </View>
               </View>
@@ -162,7 +168,7 @@ export default function TodayScreen() {
               <View style={[styles.highestStrip, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
                 <ThemedText style={[styles.metricLabel, { color: colors.textMuted }]}>Highest</ThemedText>
                 <ThemedText style={[styles.metricValue, { color: colors.textPrimary }]}>
-                  {currentMonthExpenses.length === 0 ? '—' : formatCurrency(highestSpendCents)}
+                  {budgetRelevantMonthExpenses.length === 0 ? '—' : formatCurrency(highestSpendCents)}
                 </ThemedText>
                 <MaterialIcons name="trending-up" size={18} color={colors.accentStrong} />
               </View>
@@ -289,7 +295,9 @@ export default function TodayScreen() {
                 <ThemedText style={[styles.emptyText, { color: colors.textSecondary }]}>
                   Use the button below to record the first spend and establish the flow.
                 </ThemedText>
-                <Pressable onPress={() => setExpenseSheetVisible(true)} style={[styles.inlineAction, { backgroundColor: colors.accent }]}>
+                <Pressable
+                  onPress={() => setExpenseSheetVisible(true)}
+                  style={[styles.inlineAction, { backgroundColor: colors.accent }]}>
                   <ThemedText style={styles.inlineActionText}>Record first entry</ThemedText>
                 </Pressable>
               </View>

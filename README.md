@@ -48,3 +48,24 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+## Google Drive backup setup
+
+The backups screen now supports Google sign-in and user-initiated Drive backup/restore without a server.
+
+Add your OAuth client IDs to your Expo app config `extra` values:
+
+```json
+{
+  "expo": {
+    "extra": {
+      "iosClientId": "YOUR_IOS_CLIENT_ID",
+      "androidClientId": "YOUR_ANDROID_CLIENT_ID",
+      "webClientId": "YOUR_WEB_CLIENT_ID",
+      "clientId": "YOUR_EXPO_OR_WEB_CLIENT_ID"
+    }
+  }
+}
+```
+
+The app stores the backup in the signed-in user’s Google Drive app data folder and only touches it when the user taps the backup or sync buttons.

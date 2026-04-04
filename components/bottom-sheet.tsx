@@ -14,13 +14,14 @@ import { useBudgetTheme } from '@/hooks/use-budget-theme';
 type BottomSheetProps = PropsWithChildren<{
   isVisible: boolean;
   onClose: () => void;
+  snapPoints?: string[];
 }>;
 
-export function BottomSheet({ isVisible, onClose, children }: BottomSheetProps) {
+export function BottomSheet({ isVisible, onClose, snapPoints: providedSnapPoints, children }: BottomSheetProps) {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useBudgetTheme();
   const modalRef = useRef<BottomSheetModal>(null);
-  const snapPoints = useMemo(() => ['60%'], []);
+  const snapPoints = useMemo(() => providedSnapPoints ?? ['75%'], [providedSnapPoints]);
 
   useEffect(() => {
     if (isVisible) {
@@ -50,7 +51,6 @@ export function BottomSheet({ isVisible, onClose, children }: BottomSheetProps) 
       ref={modalRef}
       index={0}
       snapPoints={snapPoints}
-      enableDynamicSizing
       enablePanDownToClose
       backdropComponent={renderBackdrop}
       onDismiss={onClose}

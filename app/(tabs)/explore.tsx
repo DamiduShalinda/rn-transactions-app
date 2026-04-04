@@ -1,18 +1,25 @@
-import * as Haptics from 'expo-haptics';
-import { useMemo, useState } from 'react';
-import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
+import * as Haptics from 'expo-haptics';
+import { useState } from 'react';
+import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ExpenseRow } from '@/components/expense-row';
 import { ThemedText } from '@/components/themed-text';
 import { defaultExpenseCategories } from '@/constants/budget';
 import { Fonts } from '@/constants/theme';
-import { customCategoriesQuery, db, deleteExpense, expensesForMonthQuery, listRecentExpenses } from '@/db';
-import { useBudgetTheme } from '@/hooks/use-budget-theme';
+import {
+  customCategoriesQuery,
+  db,
+  deleteExpense,
+  expensesForMonthQuery,
+  listRecentExpenses,
+  toggleLoanPaymentStatus,
+} from '@/db';
 import migrations from '@/drizzle/migrations';
-import { formatCurrency, getSpentThisMonth, groupExpensesByDay } from '@/lib/budget';
+import { useBudgetTheme } from '@/hooks/use-budget-theme';
+import { formatCurrency, getBudgetRelevantExpenses, getSpentThisMonth, groupExpensesByDay } from '@/lib/budget';
 
 export default function ActivityScreen() {
   const { colors, isDark } = useBudgetTheme();
@@ -21,31 +28,32 @@ export default function ActivityScreen() {
   const { data: currentMonthExpenses = [] } = useLiveQuery(expensesForMonthQuery());
   const { data: customCategories = [] } = useLiveQuery(customCategoriesQuery());
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [sortOrder, setSortOrder] = useState<'Newest' | 'Oldest'>('Newest');
+  const [selectedPaymentStatus, setSelectedPaymentStatus] = useState<'All' | 'Paid' | 'Unpaid'>('All');
   const [mutationError, setMutationError] = useState<string | null>(null);
 
-  const filterOptions = useMemo(
-    () => ['All', ...defaultExpenseCategories, ...customCategories.map((item) => item.name)],
-    [customCategories],
-  );
+  const filterOptions = ['All', ...defaultExpenseCategories, ...customCategories.map((item) => item.name)];
 
-  const filteredExpenses = expenses.filter((expense) => selectedCategory === 'All' || expense.category === selectedCategory);
-  const orderedExpenses = sortOrder === 'Newest' ? filteredExpenses : [...filteredExpenses].reverse();
-  const sections = groupExpensesByDay(orderedExpenses, sortOrder);
+  const filteredExpenses = expenses
+    .filter((expense) => selectedCategory === 'All' || expense.category === selectedCategory)
+    .filter((expense) => {
+      if (selectedPaymentStatus === 'All') {
+        return true;
+      }
+
+      return expense.paymentStatus === selectedPaymentStatus.toLowerCase();
+    })
+    .sort((a, b) => new Date(b.spentAt).getTime() - new Date(a.spentAt).getTime());
+  const sections = groupExpensesByDay(filteredExpenses, 'Newest');
   const monthlyTotal = getSpentThisMonth(currentMonthExpenses);
-  const averageEntry = expenses.length > 0 ? Math.round(expenses.reduce((sum, item) => sum + item.amountCents, 0) / expenses.length) : 0;
+  const budgetRelevantMonthExpenses = getBudgetRelevantExpenses(currentMonthExpenses);
 
-  const categoryBreakdown = useMemo(() => {
-    const totals = new Map<string, number>();
-
-    for (const expense of currentMonthExpenses) {
-      totals.set(expense.category, (totals.get(expense.category) ?? 0) + expense.amountCents);
-    }
-
-    return Array.from(totals.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 3);
-  }, [currentMonthExpenses]);
+  const totals = new Map<string, number>();
+  for (const expense of budgetRelevantMonthExpenses) {
+    totals.set(expense.category, (totals.get(expense.category) ?? 0) + expense.amountCents);
+  }
+  const categoryBreakdown = Array.from(totals.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4);
 
   async function handleDeleteExpense(id: number) {
     try {
@@ -54,6 +62,16 @@ export default function ActivityScreen() {
       await Haptics.selectionAsync();
     } catch (deleteError) {
       setMutationError(deleteError instanceof Error ? deleteError.message : 'Unable to delete expense.');
+    }
+  }
+
+  async function handleTogglePaymentStatus(id: number, nextStatus: 'paid' | 'unpaid') {
+    try {
+      setMutationError(null);
+      await toggleLoanPaymentStatus(id, nextStatus);
+      await Haptics.selectionAsync();
+    } catch (toggleError) {
+      setMutationError(toggleError instanceof Error ? toggleError.message : 'Unable to update payment status.');
     }
   }
 
@@ -72,7 +90,15 @@ export default function ActivityScreen() {
           renderSectionHeader={({ section }) => (
             <ThemedText style={[styles.sectionHeader, { color: colors.textMuted }]}>{section.title}</ThemedText>
           )}
-          renderItem={({ item, index }) => <ExpenseRow expense={item} index={index} onDelete={handleDeleteExpense} compact />}
+          renderItem={({ item, index }) => (
+            <ExpenseRow
+              expense={item}
+              index={index}
+              onDelete={handleDeleteExpense}
+              onTogglePaymentStatus={handleTogglePaymentStatus}
+              compact
+            />
+          )}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListHeaderComponent={
             <View style={styles.headerBlock}>
@@ -92,15 +118,7 @@ export default function ActivityScreen() {
                   ]}
                 />
                 <View
-                  style={[
-                    styles.heroLeadCard,
-                    {
-                      backgroundColor: colors.surfaceRaised,
-                      borderColor: colors.border,
-                      shadowColor: colors.shadow,
-                      shadowOpacity: isDark ? 0.24 : 0.1,
-                    },
-                  ]}>
+                  style={styles.heroLeadCard}>
                   <View style={[styles.leadAccent, { backgroundColor: colors.accentStrong }]} />
                   <View style={styles.leadHeader}>
                     <View>
@@ -109,48 +127,10 @@ export default function ActivityScreen() {
                         {formatCurrency(monthlyTotal)}
                       </ThemedText>
                     </View>
-                    <View style={[styles.heroPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                      <View style={[styles.heroPillDot, { backgroundColor: colors.accentStrong }]} />
-                      <ThemedText style={[styles.heroPillText, { color: colors.textSecondary }]}>Live total</ThemedText>
-                    </View>
                   </View>
                   <ThemedText style={[styles.cardNote, { color: colors.textSecondary }]}>
-                    Keep the month visible at a glance, then trim the noise below.
+                    Keep the month visible at a glance. Unpaid loans stay in the list, not in this total.
                   </ThemedText>
-                </View>
-
-                <View style={styles.sideStack}>
-                  <View
-                    style={[
-                      styles.sideCard,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.border,
-                        shadowColor: colors.shadow,
-                        shadowOpacity: isDark ? 0.18 : 0.08,
-                      },
-                    ]}>
-                    <View style={[styles.sideAccent, { backgroundColor: colors.accent }]} />
-                    <ThemedText style={[styles.cardLabel, { color: colors.textMuted }]}>Saved entries</ThemedText>
-                    <ThemedText style={[styles.cardValue, { color: colors.textPrimary }]}>{expenses.length}</ThemedText>
-                    <ThemedText style={[styles.cardHint, { color: colors.textSecondary }]}>Tracked in the ledger</ThemedText>
-                  </View>
-
-                  <View
-                    style={[
-                      styles.sideCard,
-                      {
-                        backgroundColor: colors.surfaceRaised,
-                        borderColor: colors.border,
-                      },
-                    ]}>
-                    <View style={[styles.sideAccent, { backgroundColor: colors.accentStrong }]} />
-                    <ThemedText style={[styles.cardLabel, { color: colors.textMuted }]}>Average</ThemedText>
-                    <ThemedText style={[styles.cardValue, { color: colors.textPrimary }]}>
-                      {expenses.length === 0 ? '—' : formatCurrency(averageEntry)}
-                    </ThemedText>
-                    <ThemedText style={[styles.cardHint, { color: colors.textSecondary }]}>Per expense entry</ThemedText>
-                  </View>
                 </View>
               </View>
 
@@ -159,7 +139,7 @@ export default function ActivityScreen() {
                 <ThemedText style={[styles.sectionMeta, { color: colors.textMuted }]}>Monthly leaders</ThemedText>
               </View>
 
-              <View style={styles.breakdownStack}>
+              <View style={styles.breakdownGrid}>
                 {categoryBreakdown.length === 0 ? (
                   <View style={[styles.emptyPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                     <ThemedText style={[styles.emptyTitle, { color: colors.textPrimary }]}>No pattern yet.</ThemedText>
@@ -168,38 +148,51 @@ export default function ActivityScreen() {
                     </ThemedText>
                   </View>
                 ) : (
-                  categoryBreakdown.map(([category, total], index) => (
-                    <View
-                      key={category}
-                      style={[
-                        styles.breakdownRow,
-                        {
-                          backgroundColor: index === 0 ? colors.surfaceMuted : colors.surface,
-                          borderColor: colors.border,
-                        },
-                      ]}>
-                      <View
+                  categoryBreakdown.map(([category, total], index) => {
+                    const isSelected = selectedCategory === category;
+
+                    return (
+                      <Pressable
+                        key={category}
+                        onPress={() => setSelectedCategory(category)}
                         style={[
-                          styles.breakdownBar,
-                          { backgroundColor: index === 0 ? colors.accentStrong : colors.accent },
-                        ]}
-                      />
-                      <ThemedText style={[styles.breakdownName, { color: colors.textPrimary }]}>{category}</ThemedText>
-                      <ThemedText style={[styles.breakdownAmount, { color: colors.textPrimary }]}>
-                        {formatCurrency(total)}
-                      </ThemedText>
-                    </View>
-                  ))
+                          styles.breakdownTile,
+                          {
+                            backgroundColor: isSelected
+                              ? colors.surfaceMuted
+                              : index === 0
+                                ? colors.surfaceMuted
+                                : colors.surface,
+                            borderColor: isSelected ? colors.accent : colors.border,
+                          },
+                        ]}>
+                        <View style={styles.breakdownTileHeader}>
+                          <View
+                            style={[
+                              styles.breakdownDot,
+                              { backgroundColor: isSelected || index === 0 ? colors.accentStrong : colors.accent },
+                            ]}
+                          />
+                        </View>
+                        <ThemedText
+                          numberOfLines={2}
+                          style={[styles.breakdownName, { color: isSelected ? colors.accentStrong : colors.textPrimary }]}>
+                          {category}
+                        </ThemedText>
+                        <ThemedText style={[styles.breakdownAmount, { color: colors.textPrimary }]}>
+                          {formatCurrency(total)}
+                        </ThemedText>
+                      </Pressable>
+                    );
+                  })
                 )}
               </View>
 
               <View style={styles.sectionIntro}>
                 <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Refine the list</ThemedText>
-                <Pressable
-                  onPress={() => setSortOrder((current) => (current === 'Newest' ? 'Oldest' : 'Newest'))}
-                  style={[styles.sortButton, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
-                  <ThemedText style={[styles.sortButtonText, { color: colors.textPrimary }]}>{sortOrder}</ThemedText>
-                </Pressable>
+                <View style={[styles.sortBadge, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
+                  <ThemedText style={[styles.sortBadgeText, { color: colors.textPrimary }]}>Latest first</ThemedText>
+                </View>
               </View>
 
               <View style={styles.filterRow}>
@@ -222,6 +215,27 @@ export default function ActivityScreen() {
                   );
                 })}
               </View>
+
+              <View style={styles.filterRow}>
+                {(['All', 'Paid', 'Unpaid'] as const).map((option) => {
+                  const isSelected = selectedPaymentStatus === option;
+
+                  return (
+                    <Pressable
+                      key={option}
+                      onPress={() => setSelectedPaymentStatus(option)}
+                      style={[
+                        styles.filterChip,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                        isSelected && { backgroundColor: colors.surfaceMuted, borderColor: colors.accent },
+                      ]}>
+                      <ThemedText style={{ color: isSelected ? colors.accentStrong : colors.textSecondary }}>
+                        {option}
+                      </ThemedText>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           }
           ListEmptyComponent={
@@ -231,7 +245,7 @@ export default function ActivityScreen() {
               </ThemedText>
               <ThemedText style={[styles.emptyText, { color: colors.textSecondary }]}>
                 {success
-                  ? 'Try another category or return to Today to capture a new spend.'
+                  ? 'Try another category or payment filter, or return to Today to capture a new entry.'
                   : 'The local database is still finishing setup.'}
               </ThemedText>
             </View>
@@ -260,24 +274,21 @@ const styles = StyleSheet.create({
     lineHeight: 38,
   },
   heroStats: {
-    flexDirection: 'row',
-    gap: 10,
     position: 'relative',
   },
   paperOrb: {
     borderRadius: 999,
     height: 96,
     position: 'absolute',
-    right: -18,
-    top: -18,
+    right: -28,
+    top: 28,
     width: 96,
   },
   heroLeadCard: {
-    borderRadius: 28,
-    borderWidth: 1,
-    flex: 1,
+    // borderRadius: 28,
+    // borderWidth: 1,
     gap: 10,
-    minHeight: 160,
+    minHeight: 154,
     overflow: 'hidden',
     padding: 16,
     shadowOffset: { width: 0, height: 12 },
@@ -303,41 +314,13 @@ const styles = StyleSheet.create({
   cardNote: {
     fontSize: 13,
     lineHeight: 18,
-    maxWidth: 220,
-  },
-  sideStack: {
-    gap: 10,
-    width: 132,
-  },
-  sideCard: {
-    borderRadius: 20,
-    borderWidth: 1,
-    gap: 3,
-    minHeight: 75,
-    overflow: 'hidden',
-    padding: 12,
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 18,
-  },
-  sideAccent: {
-    borderRadius: 999,
-    height: 3,
-    width: 28,
+    maxWidth: 280,
   },
   cardLabel: {
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 1.1,
     textTransform: 'uppercase',
-  },
-  cardValue: {
-    fontFamily: Fonts.serif,
-    fontSize: 28,
-    lineHeight: 32,
-  },
-  cardHint: {
-    fontSize: 11,
-    lineHeight: 15,
   },
   heroPill: {
     alignItems: 'center',
@@ -374,39 +357,46 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     textTransform: 'uppercase',
   },
-  breakdownStack: { gap: 10 },
-  breakdownRow: {
-    alignItems: 'center',
+  breakdownGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  breakdownTile: {
     borderRadius: 24,
     borderWidth: 1,
-    flexDirection: 'row',
-    gap: 12,
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 14,
+    width: '48%',
+    gap: 8,
+    minHeight: 88,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
   },
-  breakdownBar: {
-    alignSelf: 'stretch',
+  breakdownTileHeader: {
+    alignItems: 'flex-start',
+  },
+  breakdownDot: {
     borderRadius: 999,
-    width: 4,
+    height: 8,
+    width: 8,
   },
   breakdownName: {
-    fontSize: 18,
+    fontSize: 14,
+    lineHeight: 17,
     fontWeight: '700',
   },
   breakdownAmount: {
     fontFamily: Fonts.serif,
-    fontSize: 21,
-    lineHeight: 25,
+    fontSize: 18,
+    lineHeight: 22,
   },
-  sortButton: {
+  sortBadge: {
     borderRadius: 999,
     borderWidth: 1,
     justifyContent: 'center',
     minHeight: 40,
     paddingHorizontal: 13,
   },
-  sortButtonText: { fontWeight: '600' },
+  sortBadgeText: { fontWeight: '600' },
   filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   filterChip: {
     borderRadius: 999,
@@ -424,7 +414,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     textTransform: 'uppercase',
   },
-  separator: { height: 8 },
+  separator: { height: 6 },
   emptyPanel: {
     borderRadius: 24,
     borderWidth: 1,

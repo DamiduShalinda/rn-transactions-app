@@ -17,6 +17,8 @@ import {
   type NewBudgetSettings,
   type NewCustomCategory,
   type NewTransaction,
+  type PaymentStatus,
+  type TransactionType,
   transactions,
 } from '@/db/schema';
 import { getMonthDateRange } from '@/lib/budget';
@@ -32,9 +34,26 @@ export type ExpenseInput = {
   amountCents: number;
   category: string;
   spentAt: Date;
+  type?: TransactionType;
+  paymentStatus?: PaymentStatus;
 };
 
 export type ExportPayload = {
+  version: 2;
+  exportedAt: string;
+  budgetSettings: { monthlyBudgetCents: number; updatedAt: string } | null;
+  categories: string[];
+  transactions: {
+    title: string;
+    amountCents: number;
+    type: TransactionType;
+    paymentStatus: PaymentStatus;
+    category: string;
+    spentAt: string;
+  }[];
+};
+
+type LegacyExportPayload = {
   version: 1;
   exportedAt: string;
   budgetSettings: { monthlyBudgetCents: number; updatedAt: string } | null;
@@ -103,6 +122,8 @@ export async function createExpense(input: ExpenseInput) {
   const values: NewTransaction = {
     title: input.title.trim(),
     amountCents: input.amountCents,
+    type: input.type ?? 'expense',
+    paymentStatus: input.type === 'loan' ? (input.paymentStatus ?? 'unpaid') : 'paid',
     category: input.category.trim(),
     spentAt: input.spentAt,
   };
@@ -112,6 +133,13 @@ export async function createExpense(input: ExpenseInput) {
 
 export async function deleteExpense(id: number) {
   await db.delete(transactions).where(eq(transactions.id, id));
+}
+
+export async function toggleLoanPaymentStatus(id: number, nextStatus: PaymentStatus) {
+  await db
+    .update(transactions)
+    .set({ paymentStatus: nextStatus })
+    .where(and(eq(transactions.id, id), eq(transactions.type, 'loan')));
 }
 
 export async function setMonthlyBudget(amountCents: number) {
@@ -184,7 +212,7 @@ export async function exportBudgetData(): Promise<ExportPayload> {
   const items = await allExpensesQuery();
 
   return {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     budgetSettings: budget
       ? {
@@ -196,20 +224,30 @@ export async function exportBudgetData(): Promise<ExportPayload> {
     transactions: items.map((item) => ({
       title: item.title,
       amountCents: item.amountCents,
+      type: item.type,
+      paymentStatus: item.paymentStatus,
       category: item.category,
       spentAt: item.spentAt.toISOString(),
     })),
   };
 }
 
-export async function importBudgetData(payload: ExportPayload) {
-  if (payload.version !== 1 || !Array.isArray(payload.transactions) || !Array.isArray(payload.categories)) {
-    throw new Error('This file is not a valid Pocket Budget import.');
-  }
-
+export async function resetBudgetData() {
   await db.delete(transactions);
   await db.delete(customCategories);
   await db.delete(budgetSettings);
+}
+
+export async function importBudgetData(payload: ExportPayload | LegacyExportPayload) {
+  if (
+    (payload.version !== 1 && payload.version !== 2) ||
+    !Array.isArray(payload.transactions) ||
+    !Array.isArray(payload.categories)
+  ) {
+    throw new Error('This file is not a valid Pocket Budget import.');
+  }
+
+  await resetBudgetData();
 
   if (payload.budgetSettings) {
     await setMonthlyBudget(payload.budgetSettings.monthlyBudgetCents);
@@ -224,13 +262,18 @@ export async function importBudgetData(payload: ExportPayload) {
   }
 
   if (payload.transactions.length > 0) {
+    const importedTransactions: NewTransaction[] = payload.transactions.map((item) => ({
+      title: item.title.trim(),
+      amountCents: item.amountCents,
+      type: 'type' in item && item.type === 'loan' ? 'loan' : 'expense',
+      paymentStatus:
+        'paymentStatus' in item && item.paymentStatus === 'unpaid' ? 'unpaid' : 'paid',
+      category: item.category.trim() || 'Other',
+      spentAt: new Date(item.spentAt),
+    }));
+
     await db.insert(transactions).values(
-      payload.transactions.map((item) => ({
-        title: item.title.trim(),
-        amountCents: item.amountCents,
-        category: item.category.trim() || 'Other',
-        spentAt: new Date(item.spentAt),
-      })),
+      importedTransactions,
     );
   }
 }

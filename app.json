@@ -27,6 +27,12 @@
       "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
+    "extra": {
+      "iosClientId": "454307897884-297n845d0jnptg6344bq7fm1dd8nnn9n.apps.googleusercontent.com",
+      "androidClientId": "454307897884-297n845d0jnptg6344bq7fm1dd8nnn9n.apps.googleusercontent.com",
+      "webClientId": "454307897884-297n845d0jnptg6344bq7fm1dd8nnn9n.apps.googleusercontent.com",
+      "clientId": "454307897884-297n845d0jnptg6344bq7fm1dd8nnn9n.apps.googleusercontent.com"
+    },
     "plugins": [
       "expo-router",
       [
@@ -41,7 +47,8 @@
           }
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true,

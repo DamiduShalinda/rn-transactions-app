@@ -1,5 +1,13 @@
 import type { Transaction } from '@/db/schema';
 
+export function isBudgetRelevantTransaction(transaction: Pick<Transaction, 'type' | 'paymentStatus'>) {
+  return transaction.type === 'expense' || transaction.paymentStatus === 'paid';
+}
+
+export function getBudgetRelevantExpenses(expenses: Transaction[]) {
+  return expenses.filter(isBudgetRelevantTransaction);
+}
+
 export function formatCurrency(amountCents: number) {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -49,7 +57,7 @@ export function getMonthDateRange(date = new Date()) {
 }
 
 export function getSpentThisMonth(expenses: Transaction[]) {
-  return expenses.reduce((sum, expense) => sum + expense.amountCents, 0);
+  return getBudgetRelevantExpenses(expenses).reduce((sum, expense) => sum + expense.amountCents, 0);
 }
 
 export function getRemainingBudget(monthlyBudgetCents: number, spentCents: number) {

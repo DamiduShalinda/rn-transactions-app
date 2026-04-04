@@ -5,11 +5,16 @@ export const transactions = sqliteTable('transactions', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   title: text('title').notNull(),
   amountCents: integer('amount_cents').notNull(),
+  type: text('type', { enum: ['expense', 'loan'] }).notNull().default('expense'),
+  paymentStatus: text('payment_status', { enum: ['paid', 'unpaid'] }).notNull().default('paid'),
   category: text('category').notNull(),
   spentAt: integer('spent_at', { mode: 'timestamp_ms' })
     .notNull()
     .default(sql`(unixepoch() * 1000)`),
 });
+
+export type TransactionType = 'expense' | 'loan';
+export type PaymentStatus = 'paid' | 'unpaid';
 
 export const budgetSettings = sqliteTable('budget_settings', {
   id: integer('id').primaryKey(),
