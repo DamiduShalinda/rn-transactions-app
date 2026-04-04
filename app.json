@@ -31,7 +31,11 @@
       "iosClientId": "454307897884-297n845d0jnptg6344bq7fm1dd8nnn9n.apps.googleusercontent.com",
       "androidClientId": "454307897884-297n845d0jnptg6344bq7fm1dd8nnn9n.apps.googleusercontent.com",
       "webClientId": "454307897884-297n845d0jnptg6344bq7fm1dd8nnn9n.apps.googleusercontent.com",
-      "clientId": "454307897884-297n845d0jnptg6344bq7fm1dd8nnn9n.apps.googleusercontent.com"
+      "clientId": "454307897884-297n845d0jnptg6344bq7fm1dd8nnn9n.apps.googleusercontent.com",
+      "router": {},
+      "eas": {
+        "projectId": "2dd45926-9bf6-41b2-823c-0728c2d0a335"
+      }
     },
     "plugins": [
       "expo-router",
@@ -53,6 +57,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/2dd45926-9bf6-41b2-823c-0728c2d0a335"
     }
   }
 }
