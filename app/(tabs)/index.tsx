@@ -1,208 +1,613 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
+import * as Haptics from 'expo-haptics';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import ParallaxScrollView from '@/components/parallax-scroll-view';
+import { BudgetTargetSheet } from '@/components/budget-target-sheet';
+import { ExpenseRow } from '@/components/expense-row';
+import { ExpenseSheet } from '@/components/expense-sheet';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { addDemoTransaction, clearTransactions, db, latestTransactionsQuery, loadSampleTransactions } from '@/db';
+import { defaultExpenseCategories } from '@/constants/budget';
+import { Fonts } from '@/constants/theme';
+import {
+  createExpense,
+  customCategoriesQuery,
+  db,
+  expensesForMonthQuery,
+  monthlyBudgetQuery,
+  recentExpensesQuery,
+  setMonthlyBudget,
+} from '@/db';
 import migrations from '@/drizzle/migrations';
+import { useBudgetTheme } from '@/hooks/use-budget-theme';
+import { formatCurrency, getRemainingBudget, getSpentThisMonth } from '@/lib/budget';
 
-export default function HomeScreen() {
+export default function TodayScreen() {
+  const insets = useSafeAreaInsets();
+  const { colors, isDark } = useBudgetTheme();
   const { success, error } = useMigrations(db, migrations);
-  const { data: transactions = [] } = useLiveQuery(latestTransactionsQuery);
+  const { data: recentExpenses = [] } = useLiveQuery(recentExpensesQuery(4));
+  const { data: currentMonthExpenses = [] } = useLiveQuery(expensesForMonthQuery());
+  const { data: budgetRows = [] } = useLiveQuery(monthlyBudgetQuery());
+  const { data: customCategories = [] } = useLiveQuery(customCategoriesQuery());
+  const [isExpenseSheetVisible, setExpenseSheetVisible] = useState(false);
+  const [isBudgetSheetVisible, setBudgetSheetVisible] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
-  const totalBalance = transactions.reduce((total, transaction) => {
-    return total + (transaction.kind === 'income' ? transaction.amountCents : -transaction.amountCents);
-  }, 0);
 
-  async function handleAddDemoTransaction() {
-    try {
-      setMutationError(null);
-      await addDemoTransaction();
-    } catch (actionError) {
-      setMutationError(actionError instanceof Error ? actionError.message : 'Unable to add a transaction.');
+  const categories = useMemo(
+    () => [...defaultExpenseCategories, ...customCategories.map((item) => item.name)],
+    [customCategories],
+  );
+
+  const monthlyBudgetCents = budgetRows[0]?.monthlyBudgetCents ?? null;
+  const spentThisMonthCents = getSpentThisMonth(currentMonthExpenses);
+  const remainingBudgetCents =
+    monthlyBudgetCents === null ? null : getRemainingBudget(monthlyBudgetCents, spentThisMonthCents);
+  const budgetProgress = monthlyBudgetCents ? Math.min(spentThisMonthCents / monthlyBudgetCents, 1) : 0;
+  const isOverBudget = monthlyBudgetCents !== null && (remainingBudgetCents ?? 0) < 0;
+  const averageSpendCents =
+    currentMonthExpenses.length > 0 ? Math.round(spentThisMonthCents / currentMonthExpenses.length) : 0;
+  const highestSpendCents =
+    currentMonthExpenses.length > 0
+      ? currentMonthExpenses.reduce((max, expense) => Math.max(max, expense.amountCents), 0)
+      : 0;
+
+  const categoryHighlights = useMemo(() => {
+    const totals = new Map<string, number>();
+
+    for (const expense of currentMonthExpenses) {
+      totals.set(expense.category, (totals.get(expense.category) ?? 0) + expense.amountCents);
     }
+
+    return Array.from(totals.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3);
+  }, [currentMonthExpenses]);
+  const topCategoryTotalCents = categoryHighlights[0]?.[1] ?? 0;
+
+  async function handleSaveExpense(input: {
+    title: string;
+    amountCents: number;
+    category: string;
+    spentAt: Date;
+  }) {
+    setMutationError(null);
+    await createExpense(input);
+    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   }
 
-  async function handleClearTransactions() {
-    try {
-      setMutationError(null);
-      await clearTransactions();
-    } catch (actionError) {
-      setMutationError(actionError instanceof Error ? actionError.message : 'Unable to clear transactions.');
-    }
+  async function handleSaveBudget(amountCents: number) {
+    setMutationError(null);
+    await setMonthlyBudget(amountCents);
+    await Haptics.selectionAsync();
   }
 
-  async function handleLoadSampleTransactions() {
-    try {
-      setMutationError(null);
-      await loadSampleTransactions();
-    } catch (actionError) {
-      setMutationError(actionError instanceof Error ? actionError.message : 'Unable to load sample transactions.');
-    }
-  }
+  const isReady = success && !error;
 
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#DDEBFF', dark: '#10233C' }}
-      headerImage={<View style={styles.headerArtwork} />}>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Transactions</ThemedText>
-        <ThemedText style={styles.badge}>Expo SQLite + Drizzle</ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.card}>
-        <ThemedText type="subtitle">Database status</ThemedText>
-        <ThemedText>{error ? `Migration failed: ${error.message}` : success ? 'Schema is up to date.' : 'Applying bundled migrations...'}</ThemedText>
-        {mutationError ? <ThemedText style={styles.errorText}>{mutationError}</ThemedText> : null}
-      </ThemedView>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <ScrollView
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: 124 + insets.bottom }]}
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.masthead}>
+            <ThemedText style={[styles.kicker, { color: colors.accentStrong }]}>Daily ledger</ThemedText>
+            <ThemedText style={[styles.headline, { color: colors.textPrimary }]}>Today</ThemedText>
+          </View>
 
-      <ThemedView style={styles.card}>
-        <ThemedText type="subtitle">Current balance</ThemedText>
-        <ThemedText style={styles.balance}>
-          {formatCurrency(totalBalance)}
-        </ThemedText>
-        <View style={styles.actions}>
-          <Pressable disabled={!success} onPress={handleAddDemoTransaction} style={[styles.button, !success && styles.buttonDisabled]}>
-            <ThemedText style={styles.buttonText}>Add demo expense</ThemedText>
+          <Pressable
+            onPress={() => setExpenseSheetVisible(true)}
+            style={[
+              styles.heroAction,
+              {
+                backgroundColor: colors.accentStrong,
+                shadowColor: colors.shadow,
+              },
+            ]}>
+            <View style={styles.heroActionIcon}>
+              <MaterialIcons name="add" size={20} color={colors.white} />
+            </View>
+            <View style={styles.heroActionCopy}>
+              <ThemedText style={styles.heroActionTitle}>Add transaction</ThemedText>
+              <ThemedText style={styles.heroActionText}>Start here</ThemedText>
+            </View>
+            <MaterialIcons name="north-east" size={18} color={colors.white} />
           </Pressable>
-          <Pressable disabled={!success || transactions.length === 0} onPress={handleClearTransactions} style={[styles.button, styles.secondaryButton, (!success || transactions.length === 0) && styles.buttonDisabled]}>
-            <ThemedText style={styles.buttonText}>Clear all</ThemedText>
-          </Pressable>
-        </View>
-      </ThemedView>
 
-      <ThemedView style={styles.card}>
-        <ThemedText type="subtitle">Recent transactions</ThemedText>
-        {transactions.length === 0 ? (
-          <>
-            <ThemedText>No transactions yet.</ThemedText>
-            <Pressable disabled={!success} onPress={handleLoadSampleTransactions} style={[styles.button, !success && styles.buttonDisabled]}>
-              <ThemedText style={styles.buttonText}>Load sample data</ThemedText>
-            </Pressable>
-          </>
-        ) : (
-          transactions.map((transaction) => (
-            <View key={transaction.id} style={styles.transactionRow}>
-              <View style={styles.transactionCopy}>
-                <ThemedText type="defaultSemiBold">{transaction.title}</ThemedText>
-                <ThemedText>{transaction.category}</ThemedText>
-              </View>
-              <View style={styles.transactionMeta}>
-                <ThemedText
-                  style={[
-                    styles.amount,
-                    transaction.kind === 'income' ? styles.income : styles.expense,
-                  ]}>
-                  {transaction.kind === 'income' ? '+' : '-'}
-                  {formatCurrency(transaction.amountCents)}
+          <View
+            style={[
+              styles.leadPanel,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                shadowColor: colors.shadow,
+                shadowOpacity: isDark ? 0.24 : 0.1,
+              },
+            ]}>
+            <View style={[styles.paperOrb, { backgroundColor: colors.surfaceMuted }]} />
+            <View style={[styles.paperTab, { backgroundColor: colors.accentStrong }]} />
+
+            <View style={styles.metricMosaic}>
+              <View style={styles.heroMetric}>
+                <ThemedText style={[styles.metricLabel, { color: colors.textMuted }]}>Month spent</ThemedText>
+                <ThemedText style={[styles.heroMetricValue, { color: colors.textPrimary }]}>
+                  {formatCurrency(spentThisMonthCents)}
                 </ThemedText>
-                <ThemedText>{formatDate(transaction.createdAt)}</ThemedText>
+                <ThemedText style={[styles.metricNote, { color: colors.textSecondary }]}>
+                  {currentMonthExpenses.length === 0
+                    ? 'No entries logged yet.'
+                    : `${currentMonthExpenses.length} entries shaping this month.`}
+                </ThemedText>
+              </View>
+
+              <View style={styles.metricStack}>
+                <View style={[styles.statChipCard, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
+                  <ThemedText style={[styles.metricLabel, { color: colors.textMuted }]}>Average</ThemedText>
+                  <ThemedText style={[styles.metricValue, { color: colors.textPrimary }]}>
+                    {currentMonthExpenses.length === 0 ? '—' : formatCurrency(averageSpendCents)}
+                  </ThemedText>
+                </View>
+
+                <View style={[styles.statChipCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                  <ThemedText style={[styles.metricLabel, { color: colors.textMuted }]}>Entries</ThemedText>
+                  <ThemedText style={[styles.metricValue, { color: colors.textPrimary }]}>
+                    {currentMonthExpenses.length}
+                  </ThemedText>
+                </View>
+              </View>
+
+              <View style={[styles.highestStrip, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
+                <ThemedText style={[styles.metricLabel, { color: colors.textMuted }]}>Highest</ThemedText>
+                <ThemedText style={[styles.metricValue, { color: colors.textPrimary }]}>
+                  {currentMonthExpenses.length === 0 ? '—' : formatCurrency(highestSpendCents)}
+                </ThemedText>
+                <MaterialIcons name="trending-up" size={18} color={colors.accentStrong} />
               </View>
             </View>
-          ))
-        )}
-      </ThemedView>
-    </ParallaxScrollView>
+
+            {monthlyBudgetCents === null ? (
+              <Pressable
+                onPress={() => setBudgetSheetVisible(true)}
+                style={[styles.targetPrompt, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
+                <View style={styles.targetPromptCopy}>
+                  <ThemedText style={[styles.metricLabel, { color: colors.textMuted }]}>Budget frame</ThemedText>
+                  <ThemedText style={[styles.targetPromptTitle, { color: colors.textPrimary }]}>Add a monthly target</ThemedText>
+                </View>
+                <MaterialIcons name="north-east" size={18} color={colors.accentStrong} />
+              </Pressable>
+            ) : (
+              <View style={[styles.targetCard, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
+                <View style={styles.targetHeader}>
+                  <View style={styles.targetHeaderCopy}>
+                    <ThemedText style={[styles.metricLabel, { color: colors.textMuted }]}>Target</ThemedText>
+                    <ThemedText style={[styles.targetValue, { color: colors.textPrimary }]}>
+                      {formatCurrency(monthlyBudgetCents)}
+                    </ThemedText>
+                  </View>
+                  <Pressable
+                    onPress={() => setBudgetSheetVisible(true)}
+                    style={[styles.secondaryPill, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
+                    <ThemedText style={[styles.secondaryPillText, { color: colors.textPrimary }]}>Adjust</ThemedText>
+                  </Pressable>
+                </View>
+
+                <View style={[styles.progressTrack, { backgroundColor: colors.surfaceRaised }]}>
+                  <View
+                    style={[
+                      styles.progressFill,
+                      {
+                        width: `${Math.max(budgetProgress * 100, 8)}%`,
+                        backgroundColor: isOverBudget ? colors.danger : colors.success,
+                      },
+                    ]}
+                  />
+                </View>
+
+                <View style={styles.targetFooter}>
+                  <View style={styles.targetStat}>
+                    <ThemedText style={[styles.metricLabel, { color: colors.textMuted }]}>Balance</ThemedText>
+                    <ThemedText style={[styles.balanceText, { color: isOverBudget ? colors.danger : colors.success }]}>
+                      {remainingBudgetCents === null
+                        ? '—'
+                        : isOverBudget
+                          ? `Over by ${formatCurrency(Math.abs(remainingBudgetCents))}`
+                          : formatCurrency(remainingBudgetCents)}
+                    </ThemedText>
+                  </View>
+                  <View style={styles.targetStat}>
+                    <ThemedText style={[styles.metricLabel, { color: colors.textMuted }]}>Top category</ThemedText>
+                    <ThemedText style={[styles.balanceText, { color: colors.textPrimary }]}>
+                      {categoryHighlights[0]?.[0] ?? '—'}
+                    </ThemedText>
+                    {topCategoryTotalCents > 0 ? (
+                      <ThemedText style={[styles.miniMeta, { color: colors.textSecondary }]}>
+                        {formatCurrency(topCategoryTotalCents)}
+                      </ThemedText>
+                    ) : null}
+                  </View>
+                </View>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.sectionHeader}>
+            <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Month in focus</ThemedText>
+            <ThemedText style={[styles.sectionMeta, { color: colors.textMuted }]}>Top categories</ThemedText>
+          </View>
+
+          <View style={styles.highlightStack}>
+            {categoryHighlights.length === 0 ? (
+              <View style={[styles.emptyState, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <ThemedText style={[styles.emptyTitle, { color: colors.textPrimary }]}>Nothing to read yet.</ThemedText>
+                <ThemedText style={[styles.emptyText, { color: colors.textSecondary }]}>
+                  Add your first entry and this section will start summarizing the month.
+                </ThemedText>
+              </View>
+            ) : (
+              categoryHighlights.map(([category, total], index) => (
+                <View
+                  key={category}
+                  style={[
+                    styles.highlightRow,
+                    {
+                      backgroundColor: index === 0 ? colors.surfaceMuted : colors.surface,
+                      borderColor: colors.border,
+                    },
+                  ]}>
+                  <View
+                    style={[
+                      styles.highlightBar,
+                      { backgroundColor: index === 0 ? colors.accentStrong : colors.accent },
+                    ]}
+                  />
+                  <View style={styles.highlightCopy}>
+                    <ThemedText style={[styles.highlightName, { color: colors.textPrimary }]}>{category}</ThemedText>
+                    <ThemedText style={[styles.miniMeta, { color: colors.textSecondary }]}>
+                      {index === 0 ? 'Leading category this month' : 'Running monthly total'}
+                    </ThemedText>
+                  </View>
+                  <ThemedText style={[styles.highlightAmount, { color: colors.textPrimary }]}>
+                    {formatCurrency(total)}
+                  </ThemedText>
+                </View>
+              ))
+            )}
+          </View>
+
+          <View style={styles.sectionHeader}>
+            <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Latest entries</ThemedText>
+            <ThemedText style={[styles.sectionMeta, { color: colors.textMuted }]}>Most recent four</ThemedText>
+          </View>
+
+          <View style={styles.listStack}>
+            {recentExpenses.length === 0 ? (
+              <View style={[styles.emptyState, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <ThemedText style={[styles.emptyTitle, { color: colors.textPrimary }]}>No entries yet.</ThemedText>
+                <ThemedText style={[styles.emptyText, { color: colors.textSecondary }]}>
+                  Use the button below to record the first spend and establish the flow.
+                </ThemedText>
+                <Pressable onPress={() => setExpenseSheetVisible(true)} style={[styles.inlineAction, { backgroundColor: colors.accent }]}>
+                  <ThemedText style={styles.inlineActionText}>Record first entry</ThemedText>
+                </Pressable>
+              </View>
+            ) : (
+              recentExpenses.map((expense, index) => (
+                <ExpenseRow key={expense.id} expense={expense} index={index} compact />
+              ))
+            )}
+          </View>
+
+          {error ? <ThemedText style={{ color: colors.danger }}>Migration error: {error.message}</ThemedText> : null}
+          {mutationError ? <ThemedText style={{ color: colors.danger }}>{mutationError}</ThemedText> : null}
+        </ScrollView>
+
+        <Pressable
+          onPress={() => {
+            Haptics.selectionAsync();
+            setExpenseSheetVisible(true);
+          }}
+          disabled={!isReady}
+          style={[
+            styles.fab,
+            { backgroundColor: colors.accent, shadowColor: colors.shadow },
+            !isReady && styles.fabDisabled,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Add expense">
+          <MaterialIcons name="edit" size={22} color={colors.white} />
+        </Pressable>
+
+        <ExpenseSheet
+          isVisible={isExpenseSheetVisible}
+          categories={categories}
+          onClose={() => setExpenseSheetVisible(false)}
+          onSubmit={handleSaveExpense}
+        />
+        <BudgetTargetSheet
+          isVisible={isBudgetSheetVisible}
+          initialBudgetCents={monthlyBudgetCents}
+          onClose={() => setBudgetSheetVisible(false)}
+          onSubmit={handleSaveBudget}
+        />
+      </View>
+    </SafeAreaView>
   );
 }
 
-function formatCurrency(amountCents: number) {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(amountCents / 100);
-}
-
-function formatDate(value: Date | number) {
-  const date = value instanceof Date ? value : new Date(value);
-
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(date);
-}
-
 const styles = StyleSheet.create({
-  titleContainer: {
-    gap: 12,
-    marginBottom: 8,
+  safeArea: { flex: 1 },
+  screen: { flex: 1 },
+  scrollContent: { gap: 14, paddingHorizontal: 18, paddingTop: 14 },
+  masthead: { gap: 4, paddingTop: 4 },
+  kicker: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 1.3,
+    textTransform: 'uppercase',
   },
-  badge: {
-    color: '#4F6FA6',
-    fontSize: 14,
+  headline: {
+    fontFamily: Fonts.serif,
+    fontSize: 34,
+    lineHeight: 38,
+  },
+  heroAction: {
+    alignItems: 'center',
+    borderRadius: 24,
+    flexDirection: 'row',
+    gap: 12,
+    minHeight: 68,
+    paddingHorizontal: 16,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+  },
+  heroActionIcon: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderRadius: 999,
+    height: 36,
+    justifyContent: 'center',
+    width: 36,
+  },
+  heroActionCopy: { flex: 1, gap: 1 },
+  heroActionTitle: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  heroActionText: {
+    color: 'rgba(255,255,255,0.86)',
+    fontSize: 12,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  leadPanel: {
+    borderRadius: 28,
+    borderWidth: 1,
+    gap: 14,
+    padding: 16,
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 18,
+    overflow: 'hidden',
+  },
+  paperOrb: {
+    borderRadius: 999,
+    height: 120,
+    position: 'absolute',
+    right: -34,
+    top: -28,
+    width: 120,
+  },
+  paperTab: {
+    borderBottomLeftRadius: 18,
+    height: 26,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    width: 64,
+  },
+  panelEyebrow: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+  },
+  metricMosaic: {
+    gap: 10,
+  },
+  heroMetric: {
+    minHeight: 118,
+    padding: 16,
+  },
+  heroMetricValue: {
+    fontFamily: Fonts.serif,
+    fontSize: 30,
+    lineHeight: 34,
+    marginTop: 6,
+  },
+  metricNote: {
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 6,
+    maxWidth: 200,
+  },
+  metricStack: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  statChipCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    flex: 1,
+    minHeight: 82,
+    padding: 12,
+  },
+  highestStrip: {
+    alignItems: 'center',
+    borderRadius: 22,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 3,
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  metricLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
+  },
+  metricValue: {
+    fontFamily: Fonts.serif,
+    fontSize: 21,
+    lineHeight: 25,
+  },
+  targetPrompt: {
+    alignItems: 'center',
+    borderRadius: 22,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 12,
+    padding: 14,
+  },
+  targetPromptCopy: { flex: 1, gap: 4 },
+  targetPromptTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  targetCard: {
+    borderRadius: 22,
+    borderWidth: 1,
+    gap: 12,
+    padding: 14,
+  },
+  targetHeader: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  targetHeaderCopy: { gap: 4 },
+  targetValue: {
+    fontFamily: Fonts.serif,
+    fontSize: 23,
+    lineHeight: 27,
+  },
+  secondaryPill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    minHeight: 34,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  secondaryPillText: { fontWeight: '600' },
+  progressTrack: {
+    borderRadius: 999,
+    height: 8,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    borderRadius: 999,
+    height: '100%',
+  },
+  targetFooter: {
+    alignItems: 'flex-end',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  targetStat: {
+    flex: 1,
+  },
+  balanceText: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  miniMeta: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  sectionHeader: {
+    alignItems: 'flex-end',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 2,
+  },
+  sectionTitle: {
+    fontFamily: Fonts.serif,
+    fontSize: 24,
+    lineHeight: 28,
+  },
+  sectionMeta: {
+    fontSize: 12,
     letterSpacing: 0.6,
     textTransform: 'uppercase',
   },
-  card: {
-    borderRadius: 24,
-    gap: 14,
-    marginBottom: 16,
-    padding: 20,
-  },
-  balance: {
-    fontSize: 36,
-    fontWeight: '700',
-    lineHeight: 40,
-  },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  button: {
-    backgroundColor: '#183B73',
-    borderRadius: 999,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-  },
-  secondaryButton: {
-    backgroundColor: '#5578A8',
-  },
-  buttonDisabled: {
-    opacity: 0.45,
-  },
-  buttonText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
-  transactionRow: {
+  highlightStack: { gap: 10 },
+  highlightRow: {
     alignItems: 'center',
+    borderRadius: 24,
+    borderWidth: 1,
     flexDirection: 'row',
+    gap: 12,
     justifyContent: 'space-between',
-    gap: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 15,
   },
-  transactionCopy: {
-    flex: 1,
-    gap: 2,
+  highlightBar: {
+    alignSelf: 'stretch',
+    borderRadius: 999,
+    width: 4,
   },
-  transactionMeta: {
-    alignItems: 'flex-end',
-    gap: 2,
-  },
-  amount: {
+  highlightCopy: { flex: 1, gap: 4 },
+  highlightName: {
     fontSize: 18,
     fontWeight: '700',
   },
-  income: {
-    color: '#1F8A4D',
+  highlightAmount: {
+    fontFamily: Fonts.serif,
+    fontSize: 22,
+    lineHeight: 26,
   },
-  expense: {
-    color: '#C44D34',
+  listStack: { gap: 10 },
+  emptyState: {
+    borderRadius: 24,
+    borderWidth: 1,
+    gap: 10,
+    padding: 18,
   },
-  errorText: {
-    color: '#C44D34',
+  emptyTitle: {
+    fontFamily: Fonts.serif,
+    fontSize: 24,
+    lineHeight: 28,
   },
-  headerArtwork: {
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+  emptyText: {
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  inlineAction: {
+    alignSelf: 'flex-start',
     borderRadius: 999,
-    height: 180,
-    left: 24,
-    position: 'absolute',
-    top: 36,
-    width: 180,
+    justifyContent: 'center',
+    marginTop: 2,
+    minHeight: 42,
+    paddingHorizontal: 14,
   },
+  inlineActionText: { color: '#FFFFFF', fontWeight: '700' },
+  fab: {
+    alignItems: 'center',
+    borderRadius: 999,
+    bottom: 20,
+    height: 58,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: 16,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.2,
+    shadowRadius: 16,
+    width: 58,
+  },
+  fabDisabled: { opacity: 0.45 },
 });

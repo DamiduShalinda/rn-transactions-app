@@ -1,0 +1,89 @@
+import type { Transaction } from '@/db/schema';
+
+export function formatCurrency(amountCents: number) {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 2,
+  }).format(amountCents / 100);
+}
+
+export function parseCurrencyInput(value: string) {
+  const normalized = value.replace(/[^0-9.]/g, '');
+
+  if (!normalized) {
+    return 0;
+  }
+
+  return Math.round(Number(normalized) * 100);
+}
+
+export function formatInputFromCents(amountCents: number) {
+  if (!amountCents) {
+    return '';
+  }
+
+  return (amountCents / 100).toFixed(2);
+}
+
+export function formatShortDate(date: Date) {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+  }).format(date);
+}
+
+export function formatLongDate(date: Date) {
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  }).format(date);
+}
+
+export function getMonthDateRange(date = new Date()) {
+  const start = new Date(date.getFullYear(), date.getMonth(), 1);
+  const end = new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999);
+
+  return { start, end };
+}
+
+export function getSpentThisMonth(expenses: Transaction[]) {
+  return expenses.reduce((sum, expense) => sum + expense.amountCents, 0);
+}
+
+export function getRemainingBudget(monthlyBudgetCents: number, spentCents: number) {
+  return monthlyBudgetCents - spentCents;
+}
+
+export function groupExpensesByDay(expenses: Transaction[], order: 'Newest' | 'Oldest' = 'Newest') {
+  const groups = new Map<string, { title: string; data: Transaction[] }>();
+
+  for (const expense of expenses) {
+    const spentAt = toDate(expense.spentAt);
+    const key = spentAt.toISOString().slice(0, 10);
+
+    if (!groups.has(key)) {
+      groups.set(key, {
+        title: formatLongDate(spentAt),
+        data: [],
+      });
+    }
+
+    groups.get(key)?.data.push(expense);
+  }
+
+  return Array.from(groups.entries())
+    .sort((a, b) => {
+      if (order === 'Newest') {
+        return a[0] < b[0] ? 1 : -1;
+      }
+
+      return a[0] > b[0] ? 1 : -1;
+    })
+    .map(([, section]) => section);
+}
+
+export function toDate(value: Date | number) {
+  return value instanceof Date ? value : new Date(value);
+}
