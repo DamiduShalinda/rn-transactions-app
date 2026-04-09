@@ -1,17 +1,15 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import * as Google from 'expo-auth-session/providers/google';
 import * as Haptics from 'expo-haptics';
 import { Stack, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useState } from 'react';
+import type { ComponentProps } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { Fonts } from '@/constants/theme';
-import { db, exportBudgetData, importBudgetData, resetBudgetData } from '@/db';
-import migrations from '@/drizzle/migrations';
+import { exportBudgetData, importBudgetData, resetBudgetData } from '@/db';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import { createTemplatePayload, pickJsonFile, readPickedJson, shareJsonFile } from '@/lib/backup';
 import {
@@ -26,10 +24,9 @@ import {
 
 WebBrowser.maybeCompleteAuthSession();
 
-export default function LibraryBackupsScreen() {
+export default function BackupsScreen() {
   const router = useRouter();
-  const { colors, isDark } = useBudgetTheme();
-  const { success, error } = useMigrations(db, migrations);
+  const { colors } = useBudgetTheme();
   const googleConfig = useMemo(() => getGoogleDriveConfig(), []);
   const [request, response, promptAsync] = Google.useAuthRequest({
     iosClientId: googleConfig.iosClientId,
@@ -58,9 +55,7 @@ export default function LibraryBackupsScreen() {
 
     setGoogleSession({
       accessToken: token,
-      expiresAt: auth.expiresIn
-        ? Date.now() + auth.expiresIn * 1000
-        : undefined,
+      expiresAt: auth.expiresIn ? Date.now() + auth.expiresIn * 1000 : undefined,
     });
     setMessage('Google account connected.');
   }, [response]);
@@ -81,241 +76,170 @@ export default function LibraryBackupsScreen() {
   }
 
   const hasDriveAuth = googleSession !== null;
-  const driveStatusLabel = hasDriveAuth ? 'Connected' : 'Sign in required';
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safeArea, { backgroundColor: colors.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
-      <ScrollView style={[styles.screen, { backgroundColor: colors.background }]} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={[styles.screen, { backgroundColor: colors.background }]}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={[styles.backButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <MaterialIcons name="west" size={18} color={colors.textPrimary} />
+            <MaterialIcons name="west" size={20} color={colors.textPrimary} />
           </Pressable>
           <View style={styles.headerCopy}>
-            <ThemedText style={[styles.eyebrow, { color: colors.accentStrong }]}>Library</ThemedText>
             <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Backups</ThemedText>
-          </View>
-        </View>
-
-        <View style={styles.featureCard}>
-          <ThemedText style={[styles.featureTitle, { color: colors.textPrimary }]}>
-            Export, restore, and sync from one place.
-          </ThemedText>
-        </View>
-
-        <View
-          style={[
-            styles.heroCard,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              shadowColor: colors.shadow,
-              shadowOpacity: isDark ? 0.18 : 0.08,
-            },
-          ]}>
-          <View style={[styles.heroAccent, { backgroundColor: colors.accentStrong }]} />
-          <View style={styles.heroCopy}>
-            <ThemedText style={[styles.cardEyebrow, { color: colors.textMuted }]}>Primary action</ThemedText>
-            <ThemedText style={[styles.heroTitle, { color: colors.textPrimary }]}>Export the current ledger.</ThemedText>
-          </View>
-          <Pressable
-            onPress={() =>
-              runAction(async () => {
-                const payload = await exportBudgetData();
-                await shareJsonFile('pocket-budget-export.json', payload);
-              }, 'Export ready to share.')
-            }
-            disabled={!success || isBusy}
-            accessibilityRole="button"
-            style={[styles.heroButton, { backgroundColor: colors.accent }, (!success || isBusy) && styles.disabled]}>
-            <MaterialIcons name="ios-share" size={18} color="#FFFFFF" />
-            <ThemedText style={styles.primaryButtonText}>Export ledger</ThemedText>
-            <MaterialIcons name="north-east" size={18} color="#FFFFFF" />
-          </Pressable>
-        </View>
-
-        <View
-          style={[
-            styles.sectionCard,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              shadowColor: colors.shadow,
-              shadowOpacity: isDark ? 0.16 : 0.07,
-            },
-          ]}>
-          <View style={styles.sectionIntro}>
-            <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Files on this device</ThemedText>
-          </View>
-
-          <Pressable
-            onPress={() =>
-              runAction(async () => {
-                const asset = await pickJsonFile();
-                if (!asset) {
-                  return;
-                }
-                const payload = await readPickedJson(asset.uri);
-                await importBudgetData(payload);
-              }, 'Import completed.')
-            }
-            disabled={!success || isBusy}
-            accessibilityRole="button"
-            style={[styles.menuCard, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }, (!success || isBusy) && styles.disabled]}>
-            <View style={[styles.menuAccent, { backgroundColor: colors.accent }]} />
-            <View style={styles.menuCopy}>
-              <ThemedText style={[styles.cardEyebrow, { color: colors.textMuted }]}>Import</ThemedText>
-              <ThemedText style={[styles.menuTitle, { color: colors.textPrimary }]}>Import backup</ThemedText>
-            </View>
-            <MaterialIcons name="file-upload" size={18} color={colors.accentStrong} />
-          </Pressable>
-
-          <Pressable
-            onPress={() =>
-              runAction(async () => {
-                await shareJsonFile('pocket-budget-template.json', createTemplatePayload());
-              }, 'Template ready to share.')
-            }
-            disabled={isBusy}
-            accessibilityRole="button"
-            style={[styles.menuCard, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }, isBusy && styles.disabled]}>
-            <View style={[styles.menuAccent, { backgroundColor: colors.success }]} />
-            <View style={styles.menuCopy}>
-              <ThemedText style={[styles.cardEyebrow, { color: colors.textMuted }]}>Template</ThemedText>
-              <ThemedText style={[styles.menuTitle, { color: colors.textPrimary }]}>Download template</ThemedText>
-            </View>
-            <MaterialIcons name="download" size={18} color={colors.accentStrong} />
-          </Pressable>
-        </View>
-
-        <View
-          style={[
-            styles.sectionCard,
-            {
-              backgroundColor: colors.surfaceRaised,
-              borderColor: colors.border,
-            },
-          ]}>
-          <View style={styles.sectionIntro}>
-            <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Google Drive</ThemedText>
-          </View>
-
-          <Pressable
-            onPress={() =>
-              runAction(async () => {
-                assertDriveConfig(googleConfig);
-                await promptAsync();
-              }, 'Google sign-in started.')
-            }
-            disabled={!success || isBusy || !request}
-            accessibilityRole="button"
-            style={[styles.menuCard, { backgroundColor: colors.surface, borderColor: colors.border }, (!success || isBusy || !request) && styles.disabled]}>
-            <View style={[styles.menuAccent, { backgroundColor: hasDriveAuth ? colors.success : colors.warning }]} />
-            <View style={styles.menuCopy}>
-              <ThemedText style={[styles.cardEyebrow, { color: colors.textMuted }]}>Account</ThemedText>
-              <ThemedText style={[styles.menuTitle, { color: colors.textPrimary }]}>
-                {hasDriveAuth ? 'Reconnect Google Drive' : 'Sign in with Google'}
-              </ThemedText>
-            </View>
-            <ThemedText style={[styles.menuBadge, { color: hasDriveAuth ? colors.success : colors.warning }]}>
-              {driveStatusLabel}
+            <ThemedText style={[styles.subtitle, { color: colors.textSecondary }]}>
+              Keep a local export ready and connect Drive only when you need cloud recovery.
             </ThemedText>
-          </Pressable>
-
-          <View style={styles.gridRow}>
-            <Pressable
-              onPress={() =>
-                runAction(async () => {
-                  if (!googleSession) {
-                    throw new Error('Sign in with Google first.');
-                  }
-
-                  const payload = await exportBudgetData();
-                  await uploadBackupToDrive(googleSession, payload);
-                }, 'Backup uploaded to Google Drive.')
-              }
-              disabled={!success || isBusy || !googleSession}
-              accessibilityRole="button"
-              style={[styles.gridCard, { backgroundColor: colors.surface, borderColor: colors.border }, (!success || isBusy || !googleSession) && styles.disabled]}>
-              <MaterialIcons name="cloud-upload" size={18} color={colors.textPrimary} />
-              <ThemedText style={[styles.gridTitle, { color: colors.textPrimary }]}>Back up</ThemedText>
-              <ThemedText style={[styles.gridBody, { color: colors.textSecondary }]}>Push the current ledger to Drive.</ThemedText>
-            </Pressable>
-
-            <Pressable
-              onPress={() =>
-                runAction(async () => {
-                  if (!googleSession) {
-                    throw new Error('Sign in with Google first.');
-                  }
-
-                  const payload = await downloadBackupFromDrive(googleSession);
-                  if (!payload) {
-                    throw new Error('No Google Drive backup found.');
-                  }
-
-                  await importBudgetData(payload);
-                  await writeBackupPreviewFile('pocket-budget-drive-restore.json', payload);
-                }, 'Backup restored from Google Drive.')
-              }
-              disabled={!success || isBusy || !googleSession}
-              accessibilityRole="button"
-              style={[styles.gridCard, { backgroundColor: colors.surface, borderColor: colors.border }, (!success || isBusy || !googleSession) && styles.disabled]}>
-              <MaterialIcons name="cloud-download" size={18} color={colors.textPrimary} />
-              <ThemedText style={[styles.gridTitle, { color: colors.textPrimary }]}>Restore</ThemedText>
-              <ThemedText style={[styles.gridBody, { color: colors.textSecondary }]}>Replace local data from Drive.</ThemedText>
-            </Pressable>
           </View>
-
-          <Pressable
-            onPress={() =>
-              runAction(async () => {
-                if (!googleSession) {
-                  throw new Error('Sign in with Google first.');
-                }
-
-                const payload = await exportBudgetData();
-                await uploadBackupToDrive(googleSession, payload);
-              }, 'Drive sync completed.')
-            }
-            disabled={!success || isBusy || !googleSession}
-            accessibilityRole="button"
-            style={[styles.menuCard, { backgroundColor: colors.surface, borderColor: colors.border }, (!success || isBusy || !googleSession) && styles.disabled]}>
-            <View style={[styles.menuAccent, { backgroundColor: colors.accentStrong }]} />
-            <View style={styles.menuCopy}>
-              <ThemedText style={[styles.cardEyebrow, { color: colors.textMuted }]}>Sync</ThemedText>
-              <ThemedText style={[styles.menuTitle, { color: colors.textPrimary }]}>Sync now</ThemedText>
-            </View>
-            <MaterialIcons name="sync" size={18} color={colors.accentStrong} />
-          </Pressable>
         </View>
 
-        <View style={[styles.dangerCard, { backgroundColor: colors.surface, borderColor: colors.danger }]}>
-          <View style={styles.sectionIntro}>
-            <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Danger zone</ThemedText>
+        <View style={styles.section}>
+          <ThemedText style={[styles.sectionLabel, { color: colors.textMuted }]}>Local</ThemedText>
+          <ThemedText style={[styles.statusText, { color: colors.textSecondary }]}>
+            Export a backup before making major changes or moving to another device.
+          </ThemedText>
+          <View style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <ActionRow
+              colors={colors}
+              icon="ios-share"
+              label="Export backup"
+              subtitle="Share a full copy of your data"
+              withDivider
+              disabled={isBusy}
+              onPress={() =>
+                runAction(async () => {
+                  const payload = await exportBudgetData();
+                  await shareJsonFile('pocket-budget-export.json', payload);
+                }, 'Export ready.')
+              }
+            />
+            <ActionRow
+              colors={colors}
+              icon="file-upload"
+              label="Import backup"
+              subtitle="Restore data from a JSON file"
+              withDivider
+              disabled={isBusy}
+              onPress={() =>
+                runAction(async () => {
+                  const asset = await pickJsonFile();
+                  if (!asset) {
+                    return;
+                  }
+                  const payload = await readPickedJson(asset.uri);
+                  await importBudgetData(payload);
+                }, 'Import completed.')
+              }
+            />
+            <ActionRow
+              colors={colors}
+              icon="download"
+              label="Download template"
+              subtitle="Get a sample file for manual editing"
+              disabled={isBusy}
+              onPress={() =>
+                runAction(async () => {
+                  await shareJsonFile('pocket-budget-template.json', createTemplatePayload());
+                }, 'Template ready.')
+              }
+            />
           </View>
+        </View>
 
-          <Pressable
-            onPress={() => {
-              setActionError(null);
-              setMessage(null);
-              setIsResetConfirmVisible(true);
-            }}
-            disabled={!success || isBusy}
-            accessibilityRole="button"
-            style={[styles.dangerAction, { backgroundColor: colors.surfaceRaised, borderColor: colors.danger }, (!success || isBusy) && styles.disabled]}>
-            <View style={[styles.menuAccent, { backgroundColor: colors.danger }]} />
-            <View style={styles.menuCopy}>
-              <ThemedText style={[styles.cardEyebrow, { color: colors.textMuted }]}>Destructive</ThemedText>
-              <ThemedText style={[styles.menuTitle, { color: colors.textPrimary }]}>Reset database</ThemedText>
-            </View>
-            <MaterialIcons name="delete-forever" size={18} color={colors.danger} />
-          </Pressable>
+        <View style={styles.section}>
+          <ThemedText style={[styles.sectionLabel, { color: colors.textMuted }]}>Google Drive</ThemedText>
+          <ThemedText style={[styles.statusText, { color: colors.textSecondary }]}>
+            {hasDriveAuth ? 'Connected. Drive backup actions are available.' : 'Not connected. Sign in when you want cloud backup.'}
+          </ThemedText>
+          <View style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <ActionRow
+              colors={colors}
+              icon="login"
+              label={hasDriveAuth ? 'Reconnect Google Drive' : 'Connect Google Drive'}
+              subtitle={hasDriveAuth ? 'Refresh your Google session' : 'Sign in with your Google account'}
+              withDivider={hasDriveAuth}
+              disabled={isBusy || !request}
+              onPress={() =>
+                runAction(async () => {
+                  assertDriveConfig(googleConfig);
+                  await promptAsync();
+                }, 'Google sign-in started.')
+              }
+            />
+            {hasDriveAuth ? (
+              <>
+                <ActionRow
+                  colors={colors}
+                  icon="cloud-upload"
+                  label="Back up to Drive"
+                  subtitle="Upload the latest local data"
+                  withDivider
+                  disabled={isBusy}
+                  onPress={() =>
+                    runAction(async () => {
+                      if (!googleSession) {
+                        throw new Error('Connect Google Drive first.');
+                      }
+
+                      const payload = await exportBudgetData();
+                      await uploadBackupToDrive(googleSession, payload);
+                    }, 'Backup uploaded.')
+                  }
+                />
+                <ActionRow
+                  colors={colors}
+                  icon="cloud-download"
+                  label="Restore from Drive"
+                  subtitle="Download the most recent Drive backup"
+                  disabled={isBusy}
+                  onPress={() =>
+                    runAction(async () => {
+                      if (!googleSession) {
+                        throw new Error('Connect Google Drive first.');
+                      }
+
+                      const payload = await downloadBackupFromDrive(googleSession);
+                      if (!payload) {
+                        throw new Error('No Google Drive backup found.');
+                      }
+
+                      await importBudgetData(payload);
+                      await writeBackupPreviewFile('pocket-budget-drive-restore.json', payload);
+                    }, 'Backup restored.')
+                  }
+                />
+              </>
+            ) : null}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <ThemedText style={[styles.sectionLabel, { color: colors.danger }]}>Reset</ThemedText>
+          <ThemedText style={[styles.statusText, { color: colors.textSecondary }]}>
+            Use this only when you want to clear the app completely.
+          </ThemedText>
+          <View style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.danger }]}>
+            <ActionRow
+              colors={colors}
+              icon="delete-forever"
+              label="Reset all data"
+              subtitle="Delete transactions, budget, categories, and preferences"
+              danger
+              disabled={isBusy}
+              onPress={() => {
+                setActionError(null);
+                setMessage(null);
+                setIsResetConfirmVisible(true);
+              }}
+            />
+          </View>
         </View>
 
         {message ? <ThemedText style={{ color: colors.success }}>{message}</ThemedText> : null}
         {actionError ? <ThemedText style={{ color: colors.danger }}>{actionError}</ThemedText> : null}
-        {error ? <ThemedText style={{ color: colors.danger }}>Migration error: {error.message}</ThemedText> : null}
       </ScrollView>
 
       <Modal
@@ -336,49 +260,27 @@ export default function LibraryBackupsScreen() {
               }
             }}
           />
-          <View
-            style={[
-              styles.dialogCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                shadowColor: colors.shadow,
-              },
-            ]}>
-            <View style={[styles.dialogIconWrap, { backgroundColor: colors.surfaceRaised }]}>
-              <MaterialIcons name="warning-amber" size={22} color={colors.danger} />
-            </View>
-            <ThemedText style={[styles.confirmTitle, { color: colors.textPrimary }]}>Reset the local database?</ThemedText>
-            <ThemedText style={[styles.confirmBody, { color: colors.textSecondary }]}>
-              This removes all transactions, custom categories, and budget settings from this device.
-            </ThemedText>
-
-            <View style={styles.confirmActions}>
+          <View style={[styles.dialogCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <MaterialIcons name="warning-amber" size={24} color={colors.danger} />
+            <ThemedText style={[styles.dialogTitle, { color: colors.textPrimary }]}>Reset all data?</ThemedText>
+            <ThemedText style={{ color: colors.textSecondary }}>This permanently removes your budget records and app preferences.</ThemedText>
+            <View style={styles.dialogActions}>
               <Pressable
                 onPress={() => setIsResetConfirmVisible(false)}
                 disabled={isBusy}
-                style={[
-                  styles.confirmSecondaryButton,
-                  { backgroundColor: colors.surfaceRaised, borderColor: colors.border },
-                  isBusy && styles.disabled,
-                ]}>
-                <ThemedText style={[styles.secondaryButtonText, { color: colors.textPrimary }]}>Cancel</ThemedText>
+                style={[styles.dialogButton, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                <ThemedText style={{ color: colors.textPrimary }}>Cancel</ThemedText>
               </Pressable>
-
               <Pressable
                 onPress={() =>
                   runAction(async () => {
                     await resetBudgetData();
                     setIsResetConfirmVisible(false);
-                  }, 'Database reset completed.')
+                  }, 'All data removed.')
                 }
-                disabled={!success || isBusy}
-                style={[
-                  styles.confirmDangerButton,
-                  { backgroundColor: colors.danger },
-                  (!success || isBusy) && styles.disabled,
-                ]}>
-                <ThemedText style={styles.primaryButtonText}>Confirm reset</ThemedText>
+                disabled={isBusy}
+                style={[styles.dialogButton, { backgroundColor: colors.danger, borderColor: colors.danger }]}>
+                <ThemedText style={styles.dangerText}>{isBusy ? 'Resetting...' : 'Reset'}</ThemedText>
               </Pressable>
             </View>
           </View>
@@ -388,176 +290,108 @@ export default function LibraryBackupsScreen() {
   );
 }
 
+function ActionRow({
+  colors,
+  danger = false,
+  disabled = false,
+  icon,
+  label,
+  onPress,
+  subtitle,
+  withDivider = false,
+}: {
+  colors: ReturnType<typeof useBudgetTheme>['colors'];
+  danger?: boolean;
+  disabled?: boolean;
+  icon: ComponentProps<typeof MaterialIcons>['name'];
+  label: string;
+  onPress: () => void;
+  subtitle: string;
+  withDivider?: boolean;
+}) {
+  const iconColor = danger ? colors.danger : colors.textMuted;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={[
+        styles.actionRow,
+        withDivider && { borderBottomColor: colors.border, borderBottomWidth: 1 },
+        disabled && styles.disabled,
+      ]}>
+      <View style={styles.actionLeft}>
+        <MaterialIcons name={icon} size={18} color={iconColor} />
+        <View style={styles.actionCopy}>
+          <ThemedText style={[styles.actionTitle, { color: colors.textPrimary }]}>{label}</ThemedText>
+          <ThemedText style={[styles.actionSubtitle, { color: colors.textSecondary }]}>{subtitle}</ThemedText>
+        </View>
+      </View>
+      <MaterialIcons name="chevron-right" size={18} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   screen: { flex: 1 },
-  content: { gap: 14, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 28 },
-  header: { alignItems: 'center', flexDirection: 'row', gap: 12 },
+  content: { gap: 24, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 40 },
+  header: { alignItems: 'flex-start', flexDirection: 'row', gap: 12 },
   backButton: {
     alignItems: 'center',
-    borderRadius: 999,
+    borderRadius: 12,
     borderWidth: 1,
     height: 42,
     justifyContent: 'center',
     width: 42,
   },
-  headerCopy: { gap: 2 },
-  eyebrow: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
+  headerCopy: { flex: 1, gap: 4 },
   title: {
-    fontFamily: Fonts.serif,
-    fontSize: 29,
-    lineHeight: 33,
+    fontSize: 30,
+    fontWeight: '800',
+    letterSpacing: -0.7,
   },
-  statusRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  statusCard: {
-    borderRadius: 22,
-    borderWidth: 1,
-    flex: 1,
-    gap: 6,
-    minHeight: 92,
-    padding: 16,
-  },
-  statusValue: {
-    fontFamily: Fonts.serif,
-    fontSize: 19,
-    lineHeight: 23,
-  },
-  cardEyebrow: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.9,
-    textTransform: 'uppercase',
-  },
-  featureCard: {
-    gap: 6,
-    padding: 16,
-  },
-  featureTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 21,
-    lineHeight: 25,
-  },
-  heroCard: {
-    borderRadius: 26,
-    borderWidth: 1,
-    gap: 14,
-    overflow: 'visible',
-    padding: 16,
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 18,
-  },
-  heroAccent: {
-    borderBottomLeftRadius: 16,
-    height: 22,
-    position: 'absolute',
-    right: -18,
-    top: 0,
-    width: 86,
-  },
-  heroCopy: {
-    gap: 6,
-  },
-  heroTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 25,
-    lineHeight: 29,
-  },
-  heroButton: {
-    alignItems: 'center',
-    borderRadius: 18,
-    flexDirection: 'row',
-    gap: 10,
-    justifyContent: 'center',
-    minHeight: 54,
-    paddingHorizontal: 18,
-  },
-  sectionCard: {
-    borderRadius: 26,
-    borderWidth: 1,
-    gap: 10,
-    padding: 16,
-  },
-  sectionIntro: {
-    gap: 2,
-  },
-  sectionTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 22,
-    lineHeight: 26,
-  },
-  menuCard: {
-    alignItems: 'center',
-    borderRadius: 24,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: 12,
-    minHeight: 74,
-    padding: 14,
-  },
-  menuAccent: {
-    alignSelf: 'stretch',
-    borderRadius: 999,
-    width: 4,
-  },
-  menuCopy: {
-    flex: 1,
-    gap: 4,
-  },
-  menuTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 18,
+  subtitle: {
+    fontSize: 15,
     lineHeight: 22,
+    maxWidth: 330,
   },
-  menuBadge: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  gridRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  gridCard: {
-    borderRadius: 22,
-    borderWidth: 1,
-    flex: 1,
-    gap: 6,
-    minHeight: 108,
-    padding: 14,
-  },
-  gridTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 18,
-    lineHeight: 22,
-  },
-  gridBody: {
+  section: { gap: 10 },
+  sectionLabel: {
     fontSize: 12,
-    lineHeight: 18,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
   },
-  dangerCard: {
-    borderRadius: 26,
+  statusText: {
+    fontSize: 14,
+    lineHeight: 20,
+    maxWidth: 340,
+  },
+  group: {
+    borderRadius: 18,
     borderWidth: 1,
-    gap: 10,
-    padding: 16,
+    overflow: 'hidden',
   },
-  dangerAction: {
+  actionRow: {
     alignItems: 'center',
-    borderRadius: 24,
-    borderWidth: 1,
     flexDirection: 'row',
     gap: 12,
-    minHeight: 74,
-    padding: 14,
+    justifyContent: 'space-between',
+    minHeight: 64,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
+  actionLeft: {
+    alignItems: 'center',
+    flex: 1,
+    flexDirection: 'row',
+    gap: 12,
+  },
+  actionCopy: { flex: 1, gap: 3 },
+  actionTitle: { fontSize: 16, fontWeight: '600' },
+  actionSubtitle: { fontSize: 14, lineHeight: 20 },
+  disabled: { opacity: 0.45 },
   modalOverlay: {
     alignItems: 'center',
     flex: 1,
@@ -565,57 +399,40 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(19, 16, 12, 0.42)',
+    bottom: 0,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
   },
   dialogCard: {
-    borderRadius: 24,
+    borderRadius: 18,
     borderWidth: 1,
-    gap: 14,
-    maxWidth: 420,
-    padding: 20,
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.18,
-    shadowRadius: 28,
+    gap: 12,
+    padding: 18,
     width: '100%',
   },
-  dialogIconWrap: {
-    alignItems: 'center',
-    borderRadius: 999,
-    height: 42,
-    justifyContent: 'center',
-    width: 42,
-  },
-  confirmTitle: {
-    fontSize: 15,
+  dialogTitle: {
+    fontSize: 22,
     fontWeight: '700',
   },
-  confirmBody: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  confirmActions: {
+  dialogActions: {
     flexDirection: 'row',
     gap: 10,
+    justifyContent: 'flex-end',
+    marginTop: 6,
   },
-  confirmSecondaryButton: {
+  dialogButton: {
     alignItems: 'center',
-    borderRadius: 16,
+    borderRadius: 12,
     borderWidth: 1,
-    flex: 1,
     justifyContent: 'center',
-    minHeight: 46,
-    paddingHorizontal: 14,
+    minHeight: 42,
+    minWidth: 96,
+    paddingHorizontal: 16,
   },
-  confirmDangerButton: {
-    alignItems: 'center',
-    borderRadius: 16,
-    flex: 1,
-    justifyContent: 'center',
-    minHeight: 46,
-    paddingHorizontal: 14,
+  dangerText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  secondaryButtonText: { fontSize: 13, fontWeight: '600' },
-  disabled: { opacity: 0.45 },
 });

@@ -5,25 +5,25 @@
 
 import { Platform } from 'react-native';
 
-const tintColorLight = '#0a7ea4';
-const tintColorDark = '#fff';
+import { themeTokens } from '@/constants/budget';
+import type { CurrencyCode, TextScale, ThemeMode } from '@/db/schema';
 
 export const Colors = {
   light: {
-    text: '#11181C',
-    background: '#fff',
-    tint: tintColorLight,
-    icon: '#687076',
-    tabIconDefault: '#687076',
-    tabIconSelected: tintColorLight,
+    text: themeTokens.light.textPrimary,
+    background: themeTokens.light.background,
+    tint: themeTokens.light.accent,
+    icon: themeTokens.light.textSecondary,
+    tabIconDefault: '#9CA3AF',
+    tabIconSelected: themeTokens.light.accent,
   },
   dark: {
-    text: '#ECEDEE',
-    background: '#151718',
-    tint: tintColorDark,
-    icon: '#9BA1A6',
-    tabIconDefault: '#9BA1A6',
-    tabIconSelected: tintColorDark,
+    text: themeTokens.dark.textPrimary,
+    background: themeTokens.dark.background,
+    tint: themeTokens.dark.accent,
+    icon: themeTokens.dark.textSecondary,
+    tabIconDefault: '#6B7280',
+    tabIconSelected: themeTokens.dark.accent,
   },
 };
 
@@ -51,3 +51,41 @@ export const Fonts = Platform.select({
     mono: "SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
   },
 });
+
+export const textScaleLabels: Record<TextScale, string> = {
+  smaller: 'Smaller',
+  small: 'Small',
+  medium: 'Medium',
+  large: 'Large',
+  larger: 'Larger',
+};
+
+export const currencyLabels: Record<CurrencyCode, string> = {
+  LKR: 'LKR',
+  USD: 'USD',
+  EUR: 'EUR',
+  GBP: 'GBP',
+  INR: 'INR',
+};
+
+export const themeModeLabels: Record<ThemeMode, string> = {
+  system: 'System',
+  light: 'Light',
+  dark: 'Dark',
+};
+
+const textScaleFactors: Record<TextScale, number> = {
+  smaller: 0.5,
+  small: 0.75,
+  medium: 0.85,
+  large: 1.1,
+  larger: 1.25,
+};
+
+export function scaleValue(value: number | undefined, textScale: TextScale) {
+  if (typeof value !== 'number') {
+    return value;
+  }
+
+  return Math.round(value * textScaleFactors[textScale]);
+}

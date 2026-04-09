@@ -1,4 +1,4 @@
-import type { Transaction } from '@/db/schema';
+import type { CurrencyCode, Transaction } from '@/db/schema';
 
 export function isBudgetRelevantTransaction(transaction: Pick<Transaction, 'type' | 'paymentStatus'>) {
   return transaction.type === 'expense' || transaction.paymentStatus === 'paid';
@@ -8,10 +8,10 @@ export function getBudgetRelevantExpenses(expenses: Transaction[]) {
   return expenses.filter(isBudgetRelevantTransaction);
 }
 
-export function formatCurrency(amountCents: number) {
+export function formatCurrency(amountCents: number, currencyCode: CurrencyCode = 'LKR') {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
-    currency: 'USD',
+    currency: currencyCode,
     maximumFractionDigits: 2,
   }).format(amountCents / 100);
 }
@@ -46,6 +46,13 @@ export function formatLongDate(date: Date) {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
+  }).format(date);
+}
+
+export function formatTime(date: Date) {
+  return new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
   }).format(date);
 }
 

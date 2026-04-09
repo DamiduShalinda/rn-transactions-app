@@ -10,7 +10,8 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.damidushalinda.rntransactionsapp"
+      "bundleIdentifier": "com.damidushalinda.rntransactionsapp",
+      "appleTeamId": "GK2J65MXN6"
     },
     "android": {
       "adaptiveIcon": {

@@ -4,9 +4,10 @@ import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from 
 import { useMemo, useState, type ComponentProps } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { useAppPreferences } from '@/components/app-preferences-provider';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Fonts } from '@/constants/theme';
+import { scaleValue } from '@/constants/theme';
 import type { PaymentStatus, TransactionType } from '@/db/schema';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import { formatInputFromCents, formatShortDate, parseCurrencyInput } from '@/lib/budget';
@@ -40,6 +41,7 @@ function formatCustomDateLabel(date: Date) {
 
 export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: ExpenseSheetProps) {
   const { colors } = useBudgetTheme();
+  const { textScale } = useAppPreferences();
   const [amount, setAmount] = useState('');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Food');
@@ -53,6 +55,14 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
 
   const visibleCategories = useMemo(() => categories.slice(0, 8), [categories]);
   const selectedCategory = visibleCategories.includes(category) ? category : (visibleCategories[0] ?? 'Other');
+  const amountInputStyle = {
+    fontSize: scaleValue(30, textScale),
+    minHeight: scaleValue(62, textScale),
+  };
+  const textInputStyle = {
+    fontSize: scaleValue(16, textScale),
+    minHeight: scaleValue(52, textScale),
+  };
 
   function resetForm() {
     setAmount('');
@@ -83,12 +93,12 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
     datePreset === 'custom'
       ? customDate
         ? formatCustomDateLabel(customDate)
-        : 'Choose a date and time.'
+        : 'Choose a date and time'
       : formatShortDate(selectedDate ?? new Date());
   const customLabel = customDate ? formatCustomDateLabel(customDate) : 'Custom';
   const paymentOptions: { value: PaymentStatus; icon: MaterialIconName; label: string }[] = [
     { value: 'paid', icon: 'task-alt', label: 'Paid' },
-    { value: 'unpaid', icon: 'hourglass-empty', label: 'Pending' },
+    { value: 'unpaid', icon: 'hourglass-empty', label: 'Unpaid' },
   ];
 
   function openAndroidDateTimePicker(value: Date) {
@@ -117,7 +127,7 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
               pickedTime.getHours(),
               pickedTime.getMinutes(),
               pickedTime.getSeconds(),
-              pickedTime.getMilliseconds()
+              pickedTime.getMilliseconds(),
             );
             setCustomDate(nextDate);
           },
@@ -168,7 +178,7 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
       pickedDate.getHours(),
       pickedDate.getMinutes(),
       pickedDate.getSeconds(),
-      pickedDate.getMilliseconds()
+      pickedDate.getMilliseconds(),
     );
     setCustomDate(nextDate);
     setIsPickerVisible(false);
@@ -180,17 +190,17 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
     const trimmedTitle = title.trim();
 
     if (!amountCents) {
-      setError('Enter an amount to save this expense.');
+      setError('Enter an amount.');
       return;
     }
 
     if (!trimmedTitle) {
-      setError('Add a short note so this expense is recognizable later.');
+      setError('Enter a note.');
       return;
     }
 
     if (datePreset === 'custom' && !customDate) {
-      setError('Choose a custom date and time.');
+      setError('Choose a date and time.');
       return;
     }
 
@@ -207,14 +217,6 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
     try {
       const transactionType: TransactionType = paymentStatus === 'unpaid' ? 'loan' : 'expense';
 
-      console.log('[expense-sheet] submit start', {
-        title: trimmedTitle,
-        amountCents,
-        type: transactionType,
-        paymentStatus,
-        category: selectedCategory,
-        spentAt: spentAt.toISOString(),
-      });
       await onSubmit({
         title: trimmedTitle,
         amountCents,
@@ -223,19 +225,16 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
         type: transactionType,
         paymentStatus,
       });
-      console.log('[expense-sheet] submit resolved, closing sheet');
       resetForm();
       setIsSaving(false);
       onClose();
     } catch (submitError) {
-      console.log('[expense-sheet] submit failed', submitError);
-      setError(submitError instanceof Error ? submitError.message : 'Unable to save this expense.');
+      setError(submitError instanceof Error ? submitError.message : 'Unable to save transaction.');
       setIsSaving(false);
     }
   }
 
   function handleClose() {
-    console.log('[expense-sheet] close requested');
     resetForm();
     onClose();
   }
@@ -244,17 +243,12 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
     <BottomSheet isVisible={isVisible} onClose={handleClose} snapPoints={['88%']}>
       <View style={styles.header}>
         <ThemedText type="title" style={[styles.title, { color: colors.textPrimary }]}>
-          New entry
-        </ThemedText>
-        <ThemedText style={[styles.subtitle, { color: colors.textSecondary }]}>
-          Capture the spend, add a short memory, and let the day stay legible.
+          New transaction
         </ThemedText>
       </View>
 
       <View style={styles.fieldBlock}>
-        <View style={styles.inlineHeader}>
-          <ThemedText style={[styles.label, { color: colors.textSecondary }]}>Status</ThemedText>
-        </View>
+        <ThemedText style={[styles.label, { color: colors.textSecondary }]}>Status</ThemedText>
         <View style={styles.iconOptions}>
           {paymentOptions.map((option) => {
             const isSelected = paymentStatus === option.value;
@@ -273,14 +267,10 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
                 accessibilityState={{ selected: isSelected }}>
                 <MaterialIcons
                   name={option.icon}
-                  size={18}
+                  size={20}
                   color={isSelected ? colors.accentStrong : colors.textSecondary}
                 />
-                <ThemedText
-                  style={[
-                    styles.iconOptionLabel,
-                    { color: isSelected ? colors.accentStrong : colors.textSecondary },
-                  ]}>
+                <ThemedText style={{ color: isSelected ? colors.accentStrong : colors.textSecondary }}>
                   {option.label}
                 </ThemedText>
               </Pressable>
@@ -303,11 +293,15 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
           placeholder="0.00"
           placeholderTextColor={colors.textMuted}
           keyboardType="decimal-pad"
-          style={[styles.amountInput, { backgroundColor: colors.surfaceRaised, borderColor: colors.border, color: colors.textPrimary }]}
+          style={[
+            styles.amountInput,
+            amountInputStyle,
+            { backgroundColor: colors.surfaceRaised, borderColor: colors.border, color: colors.textPrimary },
+          ]}
           accessibilityLabel="Expense amount"
         />
         <ThemedText style={[styles.helper, { color: colors.textMuted }]}>
-          {amount ? formatInputFromCents(parseCurrencyInput(amount)) : 'Use dollars and cents.'}
+          {amount ? formatInputFromCents(parseCurrencyInput(amount)) : 'Use dollars and cents'}
         </ThemedText>
       </View>
 
@@ -321,9 +315,13 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
               setError(null);
             }
           }}
-          placeholder="Coffee, rent, taxi..."
+          placeholder="Coffee, rent, taxi"
           placeholderTextColor={colors.textMuted}
-          style={[styles.textInput, { backgroundColor: colors.surfaceRaised, borderColor: colors.border, color: colors.textPrimary }]}
+          style={[
+            styles.textInput,
+            textInputStyle,
+            { backgroundColor: colors.surfaceRaised, borderColor: colors.border, color: colors.textPrimary },
+          ]}
           maxLength={48}
           accessibilityLabel="Expense note"
         />
@@ -350,13 +348,10 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
               }}
               style={[
                 styles.dateOption,
-                {
-                  backgroundColor: colors.surfaceRaised,
-                  borderColor: colors.border,
-                },
+                { backgroundColor: colors.surfaceRaised, borderColor: colors.border },
                 datePreset === option && { backgroundColor: colors.surfaceMuted, borderColor: colors.accent },
               ]}>
-              <ThemedText style={[styles.dateOptionLabel, { color: datePreset === option ? colors.accentStrong : colors.textSecondary }]}>
+              <ThemedText style={{ color: datePreset === option ? colors.accentStrong : colors.textSecondary }}>
                 {option === 'today' ? 'Today' : option === 'yesterday' ? 'Yesterday' : customLabel}
               </ThemedText>
             </Pressable>
@@ -370,22 +365,13 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
               display="spinner"
               onChange={handleIosPickerChange}
             />
-            <ThemedText style={[styles.pickerHint, { color: colors.textMuted }]}>
-              {pickerMode === 'date' ? 'Choose a day first, then set the time.' : 'Adjust the time to finish the custom entry.'}
-            </ThemedText>
           </View>
         ) : null}
         <ThemedText style={[styles.helper, { color: colors.textMuted }]}>{dateHelperText}</ThemedText>
       </View>
 
       <View style={styles.fieldBlock}>
-        <View style={styles.categoryHeader}>
-          <ThemedText style={[styles.label, { color: colors.textSecondary }]}>Category</ThemedText>
-          <View style={styles.categoryHint}>
-            <MaterialIcons name="tune" size={14} color={colors.textMuted} />
-            <ThemedText style={[styles.hintText, { color: colors.textMuted }]}>Customize in Library</ThemedText>
-          </View>
-        </View>
+        <ThemedText style={[styles.label, { color: colors.textSecondary }]}>Category</ThemedText>
         <View style={styles.chips}>
           {visibleCategories.map((item) => (
             <Pressable
@@ -398,7 +384,7 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
               ]}
               accessibilityRole="button"
               accessibilityState={{ selected: selectedCategory === item }}>
-              <ThemedText style={[styles.chipLabel, { color: selectedCategory === item ? colors.accentStrong : colors.textSecondary }]}>
+              <ThemedText style={{ color: selectedCategory === item ? colors.accentStrong : colors.textSecondary }}>
                 {item}
               </ThemedText>
             </Pressable>
@@ -412,15 +398,15 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
         <Pressable
           onPress={handleClose}
           style={[styles.actionButton, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
-          <MaterialIcons name="close" size={18} color={colors.textPrimary} />
-          <ThemedText style={[styles.secondaryButtonText, { color: colors.textPrimary }]}>Cancel</ThemedText>
+          <MaterialIcons name="close" size={20} color={colors.textPrimary} />
+          <ThemedText style={{ color: colors.textPrimary }}>Cancel</ThemedText>
         </Pressable>
         <Pressable
           onPress={handleSave}
           disabled={isSaving}
           style={[styles.actionButton, { backgroundColor: colors.accent }, isSaving && styles.buttonDisabled]}>
-          <MaterialIcons name={isSaving ? 'hourglass-top' : 'check'} size={18} color="#FFFFFF" />
-          <ThemedText style={styles.primaryButtonText}>{isSaving ? 'Saving...' : 'Save entry'}</ThemedText>
+          <MaterialIcons name={isSaving ? 'hourglass-top' : 'check'} size={20} color="#FFFFFF" />
+          <ThemedText style={styles.primaryButtonText}>{isSaving ? 'Saving...' : 'Save'}</ThemedText>
         </Pressable>
       </View>
     </BottomSheet>
@@ -429,47 +415,36 @@ export function ExpenseSheet({ isVisible, categories, onClose, onSubmit }: Expen
 
 const styles = StyleSheet.create({
   header: { gap: 4, marginBottom: 14 },
-  title: { fontFamily: Fonts.serif, fontSize: 30, lineHeight: 34 },
-  subtitle: { lineHeight: 22, fontSize: 14 },
-  fieldBlock: { gap: 4, marginBottom: 14 },
-  inlineHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  label: { fontSize: 13, fontWeight: '600', letterSpacing: 0.3 },
+  title: { fontSize: 30, fontWeight: '700' },
+  fieldBlock: { gap: 6, marginBottom: 14 },
+  label: { fontSize: 14, fontWeight: '700' },
   amountInput: {
     borderRadius: 18,
     borderWidth: 1,
-    fontSize: 30,
     fontWeight: '700',
-    minHeight: 62,
     paddingHorizontal: 16,
   },
-  helper: { fontSize: 12 },
+  helper: { fontSize: 13 },
   textInput: {
     borderRadius: 16,
     borderWidth: 1,
-    fontSize: 15,
-    minHeight: 48,
     paddingHorizontal: 14,
   },
-  dateOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  dateOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   dateOption: {
+    alignItems: 'center',
     borderRadius: 999,
     borderWidth: 1,
-    minHeight: 34,
     justifyContent: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 44,
+    paddingHorizontal: 14,
   },
-  dateOptionLabel: { fontSize: 13, fontWeight: '600' },
   pickerCard: {
     borderRadius: 18,
     borderWidth: 1,
     overflow: 'hidden',
     paddingTop: 8,
   },
-  pickerHint: { fontSize: 12, paddingHorizontal: 12, paddingBottom: 12 },
-  categoryHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
-  categoryHint: { alignItems: 'center', flexDirection: 'row', gap: 4 },
-  hintText: { fontSize: 12 },
   iconOptions: { flexDirection: 'row', gap: 10 },
   iconOption: {
     alignItems: 'center',
@@ -478,24 +453,19 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     gap: 8,
-    height: 56,
+    minHeight: 56,
     justifyContent: 'center',
     paddingHorizontal: 14,
   },
-  iconOptionLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
+    alignItems: 'center',
     borderRadius: 999,
     borderWidth: 1,
-    minHeight: 34,
     justifyContent: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 44,
+    paddingHorizontal: 14,
   },
-  chipLabel: { fontSize: 13, fontWeight: '600' },
   error: { marginBottom: 12 },
   actions: { flexDirection: 'row', gap: 12, paddingTop: 2 },
   actionButton: {
@@ -506,10 +476,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: 52,
     paddingHorizontal: 14,
   },
   primaryButtonText: { color: '#FFFFFF', fontWeight: '700' },
-  secondaryButtonText: { fontWeight: '600' },
   buttonDisabled: { opacity: 0.55 },
 });

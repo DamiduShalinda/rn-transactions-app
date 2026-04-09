@@ -53,10 +53,16 @@ export async function readPickedJson(uri: string) {
 
 export function createTemplatePayload(): ExportPayload {
   return {
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     budgetSettings: {
       monthlyBudgetCents: 150000,
+      updatedAt: new Date().toISOString(),
+    },
+    appPreferences: {
+      textScale: 'medium',
+      currencyCode: 'LKR',
+      themeMode: 'system',
       updatedAt: new Date().toISOString(),
     },
     categories: ['Food', 'Transport', 'Bills', 'Shopping', 'Health', 'Other', 'Pets'],

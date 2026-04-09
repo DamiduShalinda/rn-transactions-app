@@ -1,161 +1,213 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 
-import { ThemedText } from '@/components/themed-text';
-import { Fonts } from '@/constants/theme';
-import type { PaymentStatus, Transaction } from '@/db/schema';
+import type { Transaction } from '@/db/schema';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
-import { formatCurrency, formatShortDate, toDate } from '@/lib/budget';
+import { useCurrencyFormatter } from '@/hooks/use-currency-formatter';
+import { getCategoryColor, withAlpha } from '@/lib/category-colors';
 
 type ExpenseRowProps = {
   expense: Transaction;
-  onDelete?: (id: number) => void;
-  onTogglePaymentStatus?: (id: number, nextStatus: PaymentStatus) => void;
   index?: number;
+  onPress?: () => void;
+  isFirst?: boolean;
+  isLast?: boolean;
   compact?: boolean;
 };
 
-export function ExpenseRow({ expense, onDelete, onTogglePaymentStatus, index = 0, compact = false }: ExpenseRowProps) {
+export function ExpenseRow({ expense, index = 0, onPress, isFirst = false, isLast = false, compact = false }: ExpenseRowProps) {
   const { colors, isDark } = useBudgetTheme();
-  const isLoan = expense.type === 'loan';
-  const nextPaymentStatus = expense.paymentStatus === 'paid' ? 'unpaid' : 'paid';
+  const { currencyCode } = useCurrencyFormatter();
+  const categoryTint = getCategoryColor(expense.category);
+  const isUnpaid = expense.paymentStatus === 'unpaid';
+  const iconName = expense.paymentStatus === 'unpaid' ? 'hourglass-empty' : 'check';
+  const iconBackground = withAlpha(categoryTint, isDark ? 0.18 : 0.12);
+  const iconBorder = withAlpha(categoryTint, isDark ? 0.3 : 0.22);
+  const amountLabel = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(expense.amountCents / 100);
+  const accessibilityLabel = `Open transaction ${expense.category} ${expense.title}`;
 
   return (
-    <Animated.View
-      entering={FadeInDown.delay(index * 28).duration(220).reduceMotion(ReduceMotion.System)}
-      style={[
-        styles.card,
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-          shadowColor: colors.shadow,
-          shadowOpacity: isDark ? 0.2 : 0.08,
-          paddingVertical: compact ? 10 : 12,
-        },
-      ]}>
-      <View style={styles.copy}>
-        <View style={styles.titleRow}>
-          <ThemedText type="defaultSemiBold" style={[styles.title, { color: colors.textPrimary }]}>
-            {expense.title}
-          </ThemedText>
-          {isLoan ? (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={onPress ? accessibilityLabel : undefined}>
+      <Animated.View
+        entering={FadeInDown.delay(index * 28).duration(220).reduceMotion(ReduceMotion.System)}
+        style={[
+          styles.row,
+          {
+            backgroundColor: isDark ? colors.surfaceRaised : colors.surface,
+            paddingHorizontal: compact ? 12 : 14,
+            paddingVertical: compact ? 11 : 14,
+            borderTopLeftRadius: isFirst ? 22 : 0,
+            borderTopRightRadius: isFirst ? 22 : 0,
+            borderBottomLeftRadius: isLast ? 22 : 0,
+            borderBottomRightRadius: isLast ? 22 : 0,
+          },
+        ]}>
+        <View style={styles.rowTop}>
+          <View style={styles.leadingCluster}>
             <View
               style={[
-                styles.badge,
+                styles.leadingIcon,
                 {
-                  backgroundColor: expense.paymentStatus === 'paid' ? colors.surfaceMuted : colors.surfaceRaised,
-                  borderColor: expense.paymentStatus === 'paid' ? colors.success : colors.accent,
+                  height: compact ? 30 : 34,
+                  width: compact ? 30 : 34,
+                  backgroundColor: iconBackground,
+                  borderColor: iconBorder,
+                  shadowColor: categoryTint,
                 },
               ]}>
-              <MaterialIcons
-                name={expense.paymentStatus === 'paid' ? 'task-alt' : 'hourglass-empty'}
-                size={12}
-                color={expense.paymentStatus === 'paid' ? colors.success : colors.accentStrong}
-              />
+              <MaterialIcons name={iconName} size={18} color={categoryTint} />
             </View>
-          ) : null}
+
+            <View style={styles.copyBlock}>
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                style={[styles.categoryText, compact && styles.categoryTextCompact, { color: colors.textPrimary }]}>
+                {expense.category}
+              </Text>
+              <View style={styles.descriptionRow}>
+                <MaterialIcons name="subject" size={compact ? 12 : 13} color={colors.textMuted} />
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                  style={[styles.descriptionText, compact && styles.descriptionTextCompact, { color: colors.textSecondary }]}>
+                  {expense.title}
+                </Text>
+                {isUnpaid ? (
+                  <View style={[styles.statusPill, { backgroundColor: withAlpha(categoryTint, isDark ? 0.2 : 0.12) }]}>
+                    <View style={[styles.statusDot, { backgroundColor: categoryTint }]} />
+                    <Text style={[styles.statusPillText, { color: categoryTint }]}>Unpaid</Text>
+                  </View>
+                ) : null}
+              </View>
+            </View>
+          </View>
+
+          <View style={styles.trailingCluster}>
+            <View style={styles.amountBlock}>
+              <Text style={[styles.amount, compact && styles.amountCompact, { color: colors.textPrimary }]}>
+                {amountLabel}
+              </Text>
+              <Text style={[styles.currencyText, { color: colors.textSecondary }]}>{currencyCode}</Text>
+            </View>
+            {onPress ? <MaterialIcons name="chevron-right" size={compact ? 18 : 20} color={colors.textMuted} /> : null}
+          </View>
         </View>
-        <ThemedText style={[styles.meta, { color: colors.textSecondary }]}>
-          {expense.category} · {formatShortDate(toDate(expense.spentAt))}
-          {isLoan ? ` · ${expense.paymentStatus}` : ''}
-        </ThemedText>
-      </View>
-      <View style={styles.trailing}>
-        <ThemedText style={[styles.amount, { color: colors.textPrimary }]}>
-          {formatCurrency(expense.amountCents)}
-        </ThemedText>
-        <View style={styles.actions}>
-          {isLoan && onTogglePaymentStatus ? (
-            <Pressable
-              onPress={() => onTogglePaymentStatus(expense.id, nextPaymentStatus)}
-              style={styles.iconButton}
-              accessibilityRole="button"
-              accessibilityLabel={`${nextPaymentStatus === 'paid' ? 'Mark paid' : 'Mark unpaid'} for ${expense.title}`}>
-              <MaterialIcons
-                name={nextPaymentStatus === 'paid' ? 'task-alt' : 'remove-done'}
-                size={18}
-                color={nextPaymentStatus === 'paid' ? colors.success : colors.accentStrong}
-              />
-            </Pressable>
-          ) : null}
-          {onDelete ? (
-            <Pressable
-              onPress={() => {
-                Alert.alert('Delete expense', 'Remove this expense from your history?', [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Delete', style: 'destructive', onPress: () => onDelete(expense.id) },
-                ]);
-              }}
-              style={styles.iconButton}
-              accessibilityRole="button"
-              accessibilityLabel={`Delete ${expense.title}`}>
-              <MaterialIcons name="delete-outline" size={18} color={colors.danger} />
-            </Pressable>
-          ) : null}
-        </View>
-      </View>
-    </Animated.View>
+
+      </Animated.View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 18,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: 12,
+  row: {
+    overflow: 'hidden',
     paddingHorizontal: 14,
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 18,
+    paddingVertical: 14,
+    position: 'relative',
   },
-  copy: {
-    flex: 1,
-    gap: 4,
-    justifyContent: 'center',
-  },
-  titleRow: {
+  rowTop: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 8,
+    gap: 12,
+    justifyContent: 'space-between',
   },
-  title: {
-    fontFamily: Fonts.serif,
-    fontSize: 18,
-    lineHeight: 22,
+  leadingCluster: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 12,
+    minWidth: 0,
   },
-  badge: {
+  leadingIcon: {
     alignItems: 'center',
     borderRadius: 999,
     borderWidth: 1,
-    height: 24,
-    justifyContent: 'center',
-    width: 24,
-  },
-  meta: {
-    fontSize: 12,
-    lineHeight: 17,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  trailing: {
-    alignItems: 'flex-end',
-    gap: 4,
-    justifyContent: 'center',
-  },
-  actions: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 4,
-  },
-  amount: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  iconButton: {
-    alignItems: 'center',
     height: 32,
     justifyContent: 'center',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
     width: 32,
+  },
+  copyBlock: {
+    flex: 1,
+    gap: 3,
+    minWidth: 0,
+  },
+  categoryText: {
+    fontSize: 16,
+    fontWeight: '700',
+    lineHeight: 16,
+  },
+  categoryTextCompact: {
+    fontSize: 15,
+  },
+  descriptionRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 6,
+  },
+  descriptionText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    lineHeight: 19,
+  },
+  descriptionTextCompact: {
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  statusPill: {
+    alignItems: 'center',
+    borderRadius: 999,
+    flexDirection: 'row',
+    gap: 5,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  statusDot: {
+    borderRadius: 999,
+    height: 6,
+    width: 6,
+  },
+  statusPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+    textTransform: 'uppercase',
+  },
+  trailingCluster: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 2,
+  },
+  amountBlock: {
+    alignItems: 'flex-end',
+    flexDirection: 'row',
+    gap: 6,
+  },
+  amount: {
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+    lineHeight: 22,
+  },
+  amountCompact: {
+    fontSize: 18,
+    lineHeight: 20,
+  },
+  currencyText: {
+    fontSize: 11,
+    fontWeight: '700',
+    lineHeight: 16,
+    marginBottom: 1,
   },
 });

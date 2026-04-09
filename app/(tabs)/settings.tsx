@@ -1,49 +1,35 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAppPreferences } from '@/components/app-preferences-provider';
 import { ThemedText } from '@/components/themed-text';
-import { defaultExpenseCategories } from '@/constants/budget';
-import { Fonts } from '@/constants/theme';
-import { customCategoriesQuery, db, monthlyBudgetQuery, setMonthlyBudget } from '@/db';
-import migrations from '@/drizzle/migrations';
+import { themeModeLabels } from '@/constants/theme';
+import { customCategoriesQuery, monthlyBudgetQuery } from '@/db';
+import type { ThemeMode } from '@/db/schema';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
-import { formatCurrency } from '@/lib/budget';
+import { useCurrencyFormatter } from '@/hooks/use-currency-formatter';
 
-export default function LibraryScreen() {
+const themeOptions: ThemeMode[] = ['system', 'light', 'dark'];
+
+export default function SettingsScreen() {
   const router = useRouter();
-  const { colors, isDark } = useBudgetTheme();
-  const { success, error } = useMigrations(db, migrations);
-  const { data: customCategories = [] } = useLiveQuery(customCategoriesQuery());
+  const { colors } = useBudgetTheme();
+  const { formatMoney, currencyCode } = useCurrencyFormatter();
   const { data: budgetRows = [] } = useLiveQuery(monthlyBudgetQuery());
-  const [message, setMessage] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
+  const { data: customCategories = [] } = useLiveQuery(customCategoriesQuery());
+  const { themeMode, textScale, setThemeMode } = useAppPreferences();
 
   const monthlyBudget = budgetRows[0]?.monthlyBudgetCents ?? null;
-  const allCategories = useMemo(
-    () => [...defaultExpenseCategories, ...customCategories.map((item) => item.name)],
-    [customCategories],
-  );
+  const categoryCount = customCategories.length + 6;
 
-  async function runAction(action: () => Promise<void>, successMessage: string) {
-    try {
-      setIsBusy(true);
-      setActionError(null);
-      setMessage(null);
-      await action();
-      setMessage(successMessage);
-      await Haptics.selectionAsync();
-    } catch (actionFailure) {
-      setActionError(actionFailure instanceof Error ? actionFailure.message : 'The action could not be completed.');
-    } finally {
-      setIsBusy(false);
-    }
+  async function handleThemeChange(value: ThemeMode) {
+    await setThemeMode(value);
+    await Haptics.selectionAsync();
   }
 
   return (
@@ -53,221 +39,224 @@ export default function LibraryScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
-          <ThemedText style={[styles.eyebrow, { color: colors.accentStrong }]}>Library</ThemedText>
-          <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Library</ThemedText>
+          <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Settings</ThemedText>
+          <ThemedText style={[styles.subtitle, { color: colors.textSecondary }]}>
+            Adjust the app, manage your data, and keep backup controls close.
+          </ThemedText>
         </View>
 
-        <View style={styles.card}>
-          <View style={[styles.cardAccent, { backgroundColor: colors.accentStrong }]} />
-          <View style={styles.cardIntro}>
-            <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Monthly target</ThemedText>
-            <ThemedText style={[styles.sectionText, { color: colors.textSecondary }]}>
-              {monthlyBudget === null
-                ? 'No target saved yet. Add one so Today can frame the month against it.'
-                : `Current monthly target: ${formatCurrency(monthlyBudget)}.`}
-            </ThemedText>
-          </View>
+        <Section title="Appearance" tint={colors.accentStrong}>
+          <View style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={styles.groupBlock}>
+              <View style={styles.rowHeader}>
+                <MaterialIcons name="dark-mode" size={18} color={colors.textMuted} />
+                <ThemedText style={[styles.rowTitle, { color: colors.textPrimary }]}>Theme</ThemedText>
+              </View>
+              <View style={styles.segmentedRow}>
+                {themeOptions.map((option) => {
+                  const isSelected = themeMode === option;
 
-          <Pressable
-            onPress={() =>
-              runAction(
-                async () => {
-                  await setMonthlyBudget(monthlyBudget ?? 150000);
-                },
-                monthlyBudget === null ? 'Starter target saved.' : 'Target confirmed.',
-              )
-            }
-            disabled={!success || isBusy}
-            style={[
-              styles.secondaryButton,
-              { backgroundColor: colors.surfaceRaised, borderColor: colors.border },
-              (!success || isBusy) && styles.disabled,
-            ]}>
-            <MaterialIcons name="savings" size={16} color={colors.textPrimary} />
-            <ThemedText style={[styles.secondaryButtonText, { color: colors.textPrimary }]}>
-              {monthlyBudget === null ? 'Set starter target' : 'Keep current target'}
-            </ThemedText>
-          </Pressable>
-        </View>
+                  return (
+                    <Pressable
+                      key={option}
+                      onPress={() => handleThemeChange(option)}
+                      style={[
+                        styles.segmentButton,
+                        { backgroundColor: colors.background, borderColor: colors.border },
+                        isSelected && { backgroundColor: colors.surfaceRaised, borderColor: colors.textPrimary },
+                      ]}>
+                      <ThemedText style={[styles.segmentText, { color: colors.textSecondary }, isSelected && { color: colors.textPrimary }]}>
+                        {themeModeLabels[option]}
+                      </ThemedText>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
 
-        <Pressable
-          onPress={() => router.push('/library-categories')}
-          style={[
-            styles.menuCard,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              shadowColor: colors.shadow,
-              shadowOpacity: isDark ? 0.18 : 0.08,
-            },
-          ]}>
-          <View style={[styles.menuAccent, { backgroundColor: colors.accent }]} />
-          <View style={styles.menuCopy}>
-            <ThemedText style={[styles.cardEyebrow, { color: colors.textMuted }]}>Categories</ThemedText>
-            <ThemedText style={[styles.menuTitle, { color: colors.textPrimary }]}>Open category manager</ThemedText>
-            <ThemedText style={[styles.sectionText, { color: colors.textSecondary }]}>
-              Edit the list in its own page so the system stays compact and easier to scan.
-            </ThemedText>
+            <PreferenceRow
+              label="Text size"
+              value={textScale}
+              icon="text-fields"
+              colors={colors}
+              withDivider
+              onPress={() => router.push('/settings-text-size')}
+            />
           </View>
-          <View style={styles.menuMeta}>
-            <ThemedText style={[styles.menuCount, { color: colors.textPrimary }]}>{allCategories.length}</ThemedText>
-            <MaterialIcons name="north-east" size={18} color={colors.accentStrong} />
-          </View>
-        </Pressable>
+        </Section>
 
-        <Pressable
-          onPress={() => router.push('/library-backups')}
-          style={[
-            styles.menuCard,
-            {
-              backgroundColor: colors.surfaceRaised,
-              borderColor: colors.border,
-            },
-          ]}>
-          <View style={[styles.menuAccent, { backgroundColor: colors.warning }]} />
-          <View style={styles.menuCopy}>
-            <ThemedText style={[styles.cardEyebrow, { color: colors.textMuted }]}>Backups</ThemedText>
-            <ThemedText style={[styles.menuTitle, { color: colors.textPrimary }]}>Open backup tools</ThemedText>
-            <ThemedText style={[styles.sectionText, { color: colors.textSecondary }]}>
-              Export the ledger, import a saved file, or prepare a clean template from a dedicated page.
-            </ThemedText>
+        <Section title="Preferences" tint={colors.textMuted}>
+          <View style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <PreferenceRow
+              label="Currency"
+              value={currencyCode}
+              icon="currency-exchange"
+              colors={colors}
+              withDivider
+              onPress={() => router.push('/settings-currency')}
+            />
+            <PreferenceRow
+              label="Monthly budget"
+              value={monthlyBudget === null ? 'Not set' : formatMoney(monthlyBudget)}
+              icon="savings"
+              colors={colors}
+            />
           </View>
-          <View style={styles.menuMeta}>
-            <ThemedText style={[styles.menuCount, { color: colors.textPrimary }]}>
-              {success ? 'Ready' : 'Wait'}
-            </ThemedText>
-            <MaterialIcons name="north-east" size={18} color={colors.accentStrong} />
-          </View>
-        </Pressable>
+        </Section>
 
-        {message ? <ThemedText style={{ color: colors.success }}>{message}</ThemedText> : null}
-        {actionError ? <ThemedText style={{ color: colors.danger }}>{actionError}</ThemedText> : null}
-        {error ? <ThemedText style={{ color: colors.danger }}>Migration error: {error.message}</ThemedText> : null}
+        <Section title="Library" tint={colors.textMuted}>
+          <View style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <PreferenceRow
+              label="Categories"
+              value={`${categoryCount} total`}
+              icon="category"
+              colors={colors}
+              withDivider
+              onPress={() => router.push('/library-categories')}
+            />
+            <PreferenceRow
+              label="Backups"
+              value="Export, import, and reset"
+              icon="backup"
+              colors={colors}
+              onPress={() => router.push('/library-backups')}
+            />
+          </View>
+        </Section>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function Section({
+  children,
+  title,
+  tint,
+}: {
+  children: ReactNode;
+  title: string;
+  tint: string;
+}) {
+  return (
+    <View style={styles.section}>
+      <ThemedText style={[styles.sectionTitle, { color: tint }]}>{title}</ThemedText>
+      {children}
+    </View>
+  );
+}
+
+function PreferenceRow({
+  colors,
+  icon,
+  label,
+  onPress,
+  value,
+  withDivider = false,
+}: {
+  colors: ReturnType<typeof useBudgetTheme>['colors'];
+  icon: ComponentProps<typeof MaterialIcons>['name'];
+  label: string;
+  onPress?: () => void;
+  value: string;
+  withDivider?: boolean;
+}) {
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} style={[styles.row, withDivider && { borderBottomColor: colors.border, borderBottomWidth: 1 }]}>
+      <View style={styles.rowLeft}>
+        <MaterialIcons name={icon} size={18} color={colors.textMuted} />
+        <ThemedText style={[styles.rowTitle, { color: colors.textPrimary }]}>{label}</ThemedText>
+      </View>
+      <View style={styles.rowRight}>
+        <ThemedText numberOfLines={1} style={[styles.rowValue, { color: colors.textSecondary }]}>
+          {value}
+        </ThemedText>
+        {onPress ? <MaterialIcons name="chevron-right" size={18} color={colors.textMuted} /> : null}
+      </View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   screen: { flex: 1 },
-  content: { gap: 16, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 120 },
-  header: { gap: 4 },
-  eyebrow: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
+  content: { gap: 24, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 40 },
+  header: { gap: 8 },
   title: {
-    fontFamily: Fonts.serif,
-    fontSize: 34,
-    lineHeight: 38,
+    fontSize: 31,
+    fontWeight: '800',
+    letterSpacing: -0.7,
   },
-  introCluster: {
-    flexDirection: 'row',
-    gap: 10,
+  subtitle: {
+    fontSize: 15,
+    lineHeight: 22,
+    maxWidth: 320,
   },
-  featureCard: {
-    borderRadius: 26,
-    borderWidth: 1,
-    gap: 8,
-    flex: 1,
-    padding: 18,
-  },
-  miniFeatureCard: {
-    borderRadius: 22,
-    borderWidth: 1,
-    gap: 4,
-    justifyContent: 'center',
-    padding: 14,
-    width: 118,
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 18,
-  },
-  cardEyebrow: {
-    fontSize: 11,
+  section: { gap: 10 },
+  sectionTitle: {
+    fontSize: 12,
     fontWeight: '700',
     letterSpacing: 1.1,
     textTransform: 'uppercase',
   },
-  featureTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 26,
-    lineHeight: 31,
-  },
-  miniFeatureValue: {
-    fontFamily: Fonts.serif,
-    fontSize: 34,
-    lineHeight: 38,
-  },
-  card: {
-    gap: 14,
-    padding: 18,
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 18,
-    overflow: 'visible',
-  },
-  cardAccent: {
-    borderBottomLeftRadius: 16,
-    height: 22,
-    position: 'absolute',
-    right: -18,
-    top: 0,
-    width: 74,
-  },
-  cardIntro: { gap: 6 },
-  sectionTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 28,
-    lineHeight: 32,
-  },
-  sectionText: {
-    fontSize: 14,
-    lineHeight: 22,
-  },
-  secondaryButton: {
-    alignItems: 'center',
+  group: {
     borderRadius: 18,
     borderWidth: 1,
-    flexDirection: 'row',
-    gap: 8,
-    justifyContent: 'center',
-    minHeight: 48,
-    paddingHorizontal: 14,
+    overflow: 'hidden',
   },
-  secondaryButtonText: { fontWeight: '600' },
-  menuCard: {
-    borderRadius: 24,
-    borderWidth: 1,
+  groupBlock: {
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  rowHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  row: {
+    alignItems: 'center',
     flexDirection: 'row',
     gap: 12,
-    padding: 16,
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 18,
-  },
-  menuAccent: {
-    alignSelf: 'stretch',
-    borderRadius: 999,
-    width: 4,
-  },
-  menuCopy: {
-    flex: 1,
-    gap: 4,
-  },
-  menuTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 24,
-    lineHeight: 28,
-  },
-  menuMeta: {
-    alignItems: 'flex-end',
     justifyContent: 'space-between',
+    minHeight: 58,
+    paddingHorizontal: 14,
   },
-  menuCount: {
-    fontFamily: Fonts.serif,
-    fontSize: 20,
-    lineHeight: 24,
+  rowLeft: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flex: 1,
+    gap: 10,
   },
-  disabled: { opacity: 0.45 },
+  rowRight: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexShrink: 1,
+    gap: 6,
+    marginLeft: 12,
+  },
+  rowTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  rowValue: {
+    fontSize: 15,
+    textAlign: 'right',
+  },
+  segmentedRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  segmentButton: {
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 40,
+    paddingHorizontal: 10,
+  },
+  segmentText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
 });

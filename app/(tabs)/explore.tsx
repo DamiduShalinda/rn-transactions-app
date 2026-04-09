@@ -1,252 +1,263 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import DateTimePicker, { DateTimePickerAndroid, DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
-import * as Haptics from 'expo-haptics';
-import { useState } from 'react';
-import { Pressable, SectionList, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Platform, Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ExpenseRow } from '@/components/expense-row';
 import { ThemedText } from '@/components/themed-text';
-import { defaultExpenseCategories } from '@/constants/budget';
-import { Fonts } from '@/constants/theme';
-import {
-  customCategoriesQuery,
-  db,
-  deleteExpense,
-  expensesForMonthQuery,
-  listRecentExpenses,
-  toggleLoanPaymentStatus,
-} from '@/db';
-import migrations from '@/drizzle/migrations';
+import { allExpensesQuery } from '@/db';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
-import { formatCurrency, getBudgetRelevantExpenses, getSpentThisMonth, groupExpensesByDay } from '@/lib/budget';
+import { useCurrencyFormatter } from '@/hooks/use-currency-formatter';
+import { groupExpensesByDay, toDate } from '@/lib/budget';
+import { withAlpha } from '@/lib/category-colors';
+
+type DateFilterMode = 'all' | 'date';
+
+function formatPickerLabel(date: Date) {
+  return new Intl.DateTimeFormat('en-US', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(date);
+}
+
+function isSameCalendarDay(a: Date, b: Date) {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
 
 export default function ActivityScreen() {
   const { colors, isDark } = useBudgetTheme();
-  const { success, error } = useMigrations(db, migrations);
-  const { data: expenses = [] } = useLiveQuery(listRecentExpenses(250));
-  const { data: currentMonthExpenses = [] } = useLiveQuery(expensesForMonthQuery());
-  const { data: customCategories = [] } = useLiveQuery(customCategoriesQuery());
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [selectedPaymentStatus, setSelectedPaymentStatus] = useState<'All' | 'Paid' | 'Unpaid'>('All');
-  const [mutationError, setMutationError] = useState<string | null>(null);
+  const { currencyCode } = useCurrencyFormatter();
+  const { data: expenses = [] } = useLiveQuery(allExpensesQuery());
+  const [selectedDate, setSelectedDate] = useState(() => new Date());
+  const [isPickerVisible, setPickerVisible] = useState(false);
+  const [dateFilterMode, setDateFilterMode] = useState<DateFilterMode>('all');
 
-  const filterOptions = ['All', ...defaultExpenseCategories, ...customCategories.map((item) => item.name)];
+  const filteredExpenses = useMemo(
+    () =>
+      expenses
+        .filter((expense) => {
+          if (dateFilterMode === 'all') {
+            return true;
+          }
 
-  const filteredExpenses = expenses
-    .filter((expense) => selectedCategory === 'All' || expense.category === selectedCategory)
-    .filter((expense) => {
-      if (selectedPaymentStatus === 'All') {
-        return true;
-      }
+          return isSameCalendarDay(toDate(expense.spentAt), selectedDate);
+        })
+        .sort((a, b) => new Date(b.spentAt).getTime() - new Date(a.spentAt).getTime()),
+    [dateFilterMode, expenses, selectedDate]
+  );
 
-      return expense.paymentStatus === selectedPaymentStatus.toLowerCase();
-    })
-    .sort((a, b) => new Date(b.spentAt).getTime() - new Date(a.spentAt).getTime());
-  const sections = groupExpensesByDay(filteredExpenses, 'Newest');
-  const monthlyTotal = getSpentThisMonth(currentMonthExpenses);
-  const budgetRelevantMonthExpenses = getBudgetRelevantExpenses(currentMonthExpenses);
+  const sections = useMemo(() => groupExpensesByDay(filteredExpenses, 'Newest'), [filteredExpenses]);
+  const totalAmount = useMemo(
+    () => filteredExpenses.reduce((sum, expense) => sum + expense.amountCents, 0),
+    [filteredExpenses]
+  );
 
-  const totals = new Map<string, number>();
-  for (const expense of budgetRelevantMonthExpenses) {
-    totals.set(expense.category, (totals.get(expense.category) ?? 0) + expense.amountCents);
-  }
-  const categoryBreakdown = Array.from(totals.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 4);
-
-  async function handleDeleteExpense(id: number) {
-    try {
-      setMutationError(null);
-      await deleteExpense(id);
-      await Haptics.selectionAsync();
-    } catch (deleteError) {
-      setMutationError(deleteError instanceof Error ? deleteError.message : 'Unable to delete expense.');
+  function handleDateChange(event: DateTimePickerEvent, value?: Date) {
+    if (Platform.OS === 'android') {
+      setPickerVisible(false);
     }
+
+    if (event.type === 'dismissed' || !value) {
+      return;
+    }
+
+    setSelectedDate(value);
+    setDateFilterMode('date');
   }
 
-  async function handleTogglePaymentStatus(id: number, nextStatus: 'paid' | 'unpaid') {
-    try {
-      setMutationError(null);
-      await toggleLoanPaymentStatus(id, nextStatus);
-      await Haptics.selectionAsync();
-    } catch (toggleError) {
-      setMutationError(toggleError instanceof Error ? toggleError.message : 'Unable to update payment status.');
+  function openDatePicker() {
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value: selectedDate,
+        mode: 'date',
+        maximumDate: new Date(),
+        onChange: handleDateChange,
+      });
+      return;
     }
+
+    setPickerVisible(true);
+  }
+
+  function clearDateFilter() {
+    setDateFilterMode('all');
+    setPickerVisible(false);
   }
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      <View style={[styles.screen, { backgroundColor: colors.background }]}>
-        {error ? <ThemedText style={{ color: colors.danger }}>Migration error: {error.message}</ThemedText> : null}
-        {mutationError ? <ThemedText style={{ color: colors.danger }}>{mutationError}</ThemedText> : null}
+    <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <View pointerEvents="none" style={styles.gradientLayer}>
+        <View
+          style={[
+            styles.gradientFill,
+            {
+              experimental_backgroundImage: [
+                {
+                  type: 'linear-gradient',
+                  direction: 'to bottom',
+                  colorStops: [
+                    { color: withAlpha(colors.accentStrong, isDark ? 0.16 : 0.2), positions: ['0%'] },
+                    { color: colors.background, positions: ['65%'] },
+                  ],
+                },
+              ],
+            } as never,
+          ]}
+        />
+      </View>
 
+      <View style={styles.screen}>
         <SectionList
           sections={sections}
           keyExtractor={(item) => item.id.toString()}
           contentContainerStyle={styles.listContent}
-          stickySectionHeadersEnabled={false}
+          stickySectionHeadersEnabled
           showsVerticalScrollIndicator={false}
+          ItemSeparatorComponent={() => <View style={[styles.itemDivider, { backgroundColor: withAlpha(colors.textMuted, 0.18) }]} />}
+          SectionSeparatorComponent={() => <View style={styles.sectionSeparator} />}
           renderSectionHeader={({ section }) => (
-            <ThemedText style={[styles.sectionHeader, { color: colors.textMuted }]}>{section.title}</ThemedText>
+            <View style={styles.sectionBlock}>
+              <View style={styles.sectionHeader}>
+                <View style={[styles.sectionDot, { backgroundColor: colors.accentStrong }]} />
+                <ThemedText style={[styles.sectionLabel, { color: colors.textPrimary }]}>{section.title}</ThemedText>
+              </View>
+            </View>
           )}
-          renderItem={({ item, index }) => (
-            <ExpenseRow
-              expense={item}
-              index={index}
-              onDelete={handleDeleteExpense}
-              onTogglePaymentStatus={handleTogglePaymentStatus}
-              compact
-            />
+          renderItem={({ item, index, section }) => (
+            <View
+              style={[
+                styles.sectionCard,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderTopWidth: index === 0 ? 1 : 0,
+                  borderBottomWidth: index === section.data.length - 1 ? 1 : 0,
+                  borderLeftWidth: 1,
+                  borderRightWidth: 1,
+                  borderTopLeftRadius: index === 0 ? 22 : 0,
+                  borderTopRightRadius: index === 0 ? 22 : 0,
+                  borderBottomLeftRadius: index === section.data.length - 1 ? 22 : 0,
+                  borderBottomRightRadius: index === section.data.length - 1 ? 22 : 0,
+                },
+              ]}>
+              <ExpenseRow
+                expense={item}
+                index={index}
+                onPress={() => router.push(`/transactions/${item.id}`)}
+                isFirst={index === 0}
+                isLast={index === section.data.length - 1}
+              />
+            </View>
           )}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListHeaderComponent={
             <View style={styles.headerBlock}>
-              <View style={styles.headerCopy}>
-                <ThemedText style={[styles.eyebrow, { color: colors.accentStrong }]}>Activity</ThemedText>
-                <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Activity</ThemedText>
-              </View>
-
-              <View style={styles.heroStats}>
-                <View
-                  style={[
-                    styles.paperOrb,
-                    {
-                      backgroundColor: isDark ? colors.accent : colors.accentStrong,
-                      opacity: isDark ? 0.2 : 0.08,
-                    },
-                  ]}
-                />
-                <View
-                  style={styles.heroLeadCard}>
-                  <View style={[styles.leadAccent, { backgroundColor: colors.accentStrong }]} />
-                  <View style={styles.leadHeader}>
-                    <View>
-                      <ThemedText style={[styles.cardLabel, { color: colors.textMuted }]}>This month</ThemedText>
-                      <ThemedText style={[styles.heroCardValue, { color: colors.textPrimary }]}>
-                        {formatCurrency(monthlyTotal)}
-                      </ThemedText>
+              <View style={styles.heroWrap}>
+                <View style={styles.dateFilterRow}>
+                  {Platform.OS === 'ios' ? (
+                    <View style={[styles.iosDateFilterWrap, dateFilterMode !== 'date' && styles.iosDateFilterWrapCentered]}>
+                      <MaterialIcons name="calendar-month" size={17} color={colors.accentStrong} />
+                      <View style={styles.iosCompactPickerHost}>
+                        <DateTimePicker
+                          value={selectedDate}
+                          mode="date"
+                          display="compact"
+                          onChange={handleDateChange}
+                          maximumDate={new Date()}
+                          themeVariant={isDark ? 'dark' : 'light'}
+                          style={styles.iosCompactPicker}
+                        />
+                      </View>
                     </View>
+                  ) : (
+                    <View style={[styles.dateFilterButton, dateFilterMode !== 'date' && styles.dateFilterButtonCentered]}>
+                      <MaterialIcons name="calendar-month" size={17} color={colors.accentStrong} />
+                      <ThemedText style={[styles.dateFilterText, { color: colors.textPrimary }]}>
+                        {dateFilterMode === 'date' ? formatPickerLabel(selectedDate) : 'Select your date'}
+                      </ThemedText>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Open date filter"
+                        onPress={openDatePicker}
+                        style={StyleSheet.absoluteFill}
+                      />
+                    </View>
+                  )}
+
+                  {dateFilterMode === 'date' ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear selected date"
+                      hitSlop={8}
+                      onPress={clearDateFilter}
+                      style={styles.clearDateButton}>
+                      <MaterialIcons
+                        name="close"
+                        size={16}
+                        color={colors.textSecondary}
+                      />
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                {Platform.OS !== 'ios' && isPickerVisible ? (
+                  <View
+                    style={[
+                      styles.pickerWrap,
+                      {
+                        backgroundColor: withAlpha(colors.surfaceRaised, isDark ? 0.92 : 0.82),
+                        borderColor: withAlpha(colors.textMuted, isDark ? 0.2 : 0.08),
+                      },
+                    ]}>
+                    <DateTimePicker
+                      value={selectedDate}
+                      mode="date"
+                      display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                      onChange={handleDateChange}
+                      maximumDate={new Date()}
+                    />
                   </View>
-                  <ThemedText style={[styles.cardNote, { color: colors.textSecondary }]}>
-                    Keep the month visible at a glance. Unpaid loans stay in the list, not in this total.
+                ) : null}
+
+                <View style={styles.totalWrap}>
+                  <ThemedText style={[styles.totalValue, { color: colors.textPrimary }]}>
+                    {(totalAmount / 100).toLocaleString('en-US', {
+                      minimumFractionDigits: 0,
+                      maximumFractionDigits: 0,
+                    })}
+                  </ThemedText>
+                  <ThemedText style={[styles.currencyLabel, { color: colors.textSecondary }]}>
+                    {currencyCode}
+                  </ThemedText>
+                  <ThemedText style={[styles.totalMeta, { color: colors.textSecondary }]}>
+                    {dateFilterMode === 'date' ? 'Filtered by selected date' : 'All transactions'}
+                  </ThemedText>
+                  <ThemedText style={[styles.totalMeta, { color: colors.textSecondary }]}>
+                    {filteredExpenses.length} {filteredExpenses.length === 1 ? 'transaction' : 'transactions'}
                   </ThemedText>
                 </View>
               </View>
 
-              <View style={styles.sectionIntro}>
-                <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Category pull</ThemedText>
-                <ThemedText style={[styles.sectionMeta, { color: colors.textMuted }]}>Monthly leaders</ThemedText>
-              </View>
-
-              <View style={styles.breakdownGrid}>
-                {categoryBreakdown.length === 0 ? (
-                  <View style={[styles.emptyPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                    <ThemedText style={[styles.emptyTitle, { color: colors.textPrimary }]}>No pattern yet.</ThemedText>
-                    <ThemedText style={[styles.emptyText, { color: colors.textSecondary }]}>
-                      Once you add expenses, the strongest categories will surface here first.
-                    </ThemedText>
-                  </View>
-                ) : (
-                  categoryBreakdown.map(([category, total], index) => {
-                    const isSelected = selectedCategory === category;
-
-                    return (
-                      <Pressable
-                        key={category}
-                        onPress={() => setSelectedCategory(category)}
-                        style={[
-                          styles.breakdownTile,
-                          {
-                            backgroundColor: isSelected
-                              ? colors.surfaceMuted
-                              : index === 0
-                                ? colors.surfaceMuted
-                                : colors.surface,
-                            borderColor: isSelected ? colors.accent : colors.border,
-                          },
-                        ]}>
-                        <View style={styles.breakdownTileHeader}>
-                          <View
-                            style={[
-                              styles.breakdownDot,
-                              { backgroundColor: isSelected || index === 0 ? colors.accentStrong : colors.accent },
-                            ]}
-                          />
-                        </View>
-                        <ThemedText
-                          numberOfLines={2}
-                          style={[styles.breakdownName, { color: isSelected ? colors.accentStrong : colors.textPrimary }]}>
-                          {category}
-                        </ThemedText>
-                        <ThemedText style={[styles.breakdownAmount, { color: colors.textPrimary }]}>
-                          {formatCurrency(total)}
-                        </ThemedText>
-                      </Pressable>
-                    );
-                  })
-                )}
-              </View>
-
-              <View style={styles.sectionIntro}>
-                <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Refine the list</ThemedText>
-                <View style={[styles.sortBadge, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
-                  <ThemedText style={[styles.sortBadgeText, { color: colors.textPrimary }]}>Latest first</ThemedText>
-                </View>
-              </View>
-
-              <View style={styles.filterRow}>
-                {filterOptions.map((option) => {
-                  const isSelected = selectedCategory === option;
-
-                  return (
-                    <Pressable
-                      key={option}
-                      onPress={() => setSelectedCategory(option)}
-                      style={[
-                        styles.filterChip,
-                        { backgroundColor: colors.surface, borderColor: colors.border },
-                        isSelected && { backgroundColor: colors.surfaceMuted, borderColor: colors.accent },
-                      ]}>
-                      <ThemedText style={{ color: isSelected ? colors.accentStrong : colors.textSecondary }}>
-                        {option}
-                      </ThemedText>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <View style={styles.filterRow}>
-                {(['All', 'Paid', 'Unpaid'] as const).map((option) => {
-                  const isSelected = selectedPaymentStatus === option;
-
-                  return (
-                    <Pressable
-                      key={option}
-                      onPress={() => setSelectedPaymentStatus(option)}
-                      style={[
-                        styles.filterChip,
-                        { backgroundColor: colors.surface, borderColor: colors.border },
-                        isSelected && { backgroundColor: colors.surfaceMuted, borderColor: colors.accent },
-                      ]}>
-                      <ThemedText style={{ color: isSelected ? colors.accentStrong : colors.textSecondary }}>
-                        {option}
-                      </ThemedText>
-                    </Pressable>
-                  );
-                })}
+              <View style={styles.listHeading}>
+                <ThemedText style={[styles.headingTitle, { color: colors.textSecondary }]}>All transactions</ThemedText>
               </View>
             </View>
           }
           ListEmptyComponent={
-            <View style={[styles.emptyPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <ThemedText style={[styles.emptyTitle, { color: colors.textPrimary }]}>
-                {success ? 'No matching entries.' : 'Preparing your ledger...'}
-              </ThemedText>
-              <ThemedText style={[styles.emptyText, { color: colors.textSecondary }]}>
-                {success
-                  ? 'Try another category or payment filter, or return to Today to capture a new entry.'
-                  : 'The local database is still finishing setup.'}
+            <View style={styles.emptyState}>
+              <MaterialIcons name="event-busy" size={22} color={colors.textMuted} />
+              <ThemedText style={[styles.emptyTitle, { color: colors.textPrimary }]}>No transactions</ThemedText>
+              <ThemedText style={[styles.emptyMeta, { color: colors.textSecondary }]}>
+                {dateFilterMode === 'date'
+                  ? `Nothing recorded for ${formatPickerLabel(selectedDate)}.`
+                  : 'No transactions available yet.'}
               </ThemedText>
             </View>
           }
@@ -258,176 +269,159 @@ export default function ActivityScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  screen: { flex: 1, paddingHorizontal: 18, paddingTop: 12 },
+  screen: { flex: 1, overflow: 'hidden', paddingHorizontal: 18, paddingTop: 12, backgroundColor: 'transparent' },
+  gradientLayer: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  gradientFill: {
+    ...StyleSheet.absoluteFillObject,
+  },
   listContent: { paddingBottom: 110 },
-  headerBlock: { gap: 16, marginBottom: 16 },
-  headerCopy: { gap: 4 },
-  eyebrow: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
+  headerBlock: { marginBottom: 2 },
+  heroWrap: {
+    justifyContent: 'center',
+    paddingBottom: 8,
   },
-  title: {
-    fontFamily: Fonts.serif,
-    fontSize: 34,
-    lineHeight: 38,
-  },
-  heroStats: {
-    position: 'relative',
-  },
-  paperOrb: {
-    borderRadius: 999,
-    height: 96,
-    position: 'absolute',
-    right: -28,
-    top: 28,
-    width: 96,
-  },
-  heroLeadCard: {
-    // borderRadius: 28,
-    // borderWidth: 1,
-    gap: 10,
-    minHeight: 154,
-    overflow: 'hidden',
-    padding: 16,
-    shadowOffset: { width: 0, height: 12 },
-    shadowRadius: 24,
-  },
-  leadAccent: {
-    borderRadius: 999,
-    height: 4,
-    width: 54,
-  },
-  leadHeader: {
-    alignItems: 'flex-start',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  heroCardValue: {
-    fontFamily: Fonts.serif,
-    fontSize: 34,
-    lineHeight: 38,
-    marginTop: 2,
-  },
-  cardNote: {
-    fontSize: 13,
-    lineHeight: 18,
-    maxWidth: 280,
-  },
-  cardLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.1,
-    textTransform: 'uppercase',
-  },
-  heroPill: {
+  pickerWrap: {
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    borderRadius: 999,
+    borderRadius: 20,
     borderWidth: 1,
+    marginTop: 8,
+    overflow: 'hidden',
+    paddingVertical: 2,
+  },
+  totalWrap: {
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 8,
+  },
+  totalDateLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 10,
+  },
+  totalValue: {
+    fontSize: 50,
+    fontWeight: '700',
+    letterSpacing: -1.2,
+    textAlign: 'center',
+  },
+  currencyLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 1,
+    marginTop: 0,
+    textTransform: 'uppercase',
+  },
+  totalMeta: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  dateFilterRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    minHeight: 34,
+  },
+  dateFilterButton: {
+    alignItems: 'center',
     flexDirection: 'row',
     gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    flex: 1,
+    minHeight: 34,
+    justifyContent: 'center',
+    position: 'relative',
   },
-  heroPillDot: {
-    borderRadius: 999,
-    height: 6,
-    width: 6,
+  dateFilterButtonCentered: {
+    paddingRight: 24,
   },
-  heroPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-  },
-  sectionIntro: {
+  iosDateFilterWrap: {
     alignItems: 'center',
+    flex: 1,
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    minHeight: 34,
   },
-  sectionTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 27,
-    lineHeight: 31,
+  iosDateFilterWrapCentered: {
+    paddingRight: 24,
   },
-  sectionMeta: {
-    fontSize: 12,
-    letterSpacing: 0.6,
+  iosCompactPickerHost: {
+    minHeight: 34,
+    justifyContent: 'center',
+  },
+  dateFilterText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  clearDateButton: {
+    alignItems: 'center',
+    borderRadius: 999,
+    height: 24,
+    justifyContent: 'center',
+    width: 24,
+  },
+  iosCompactPicker: {
+    marginLeft: -6,
+  },
+  listHeading: {
+    gap: 2,
+    paddingTop: 4,
+  },
+  headingTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.2,
     textTransform: 'uppercase',
   },
-  breakdownGrid: {
+  sectionHeader: {
+    alignItems: 'center',
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  breakdownTile: {
-    borderRadius: 24,
-    borderWidth: 1,
-    width: '48%',
     gap: 8,
-    minHeight: 88,
-    paddingHorizontal: 11,
-    paddingVertical: 10,
+    marginBottom: 6,
+    marginTop: 10,
+    paddingBottom: 2,
+    paddingTop: 8,
   },
-  breakdownTileHeader: {
-    alignItems: 'flex-start',
+  sectionBlock: {
+    marginTop: 6,
   },
-  breakdownDot: {
+  sectionCard: {
+    overflow: 'hidden',
+  },
+  itemDivider: {
+    height: 1,
+    marginLeft: 14,
+    marginRight: 14,
+  },
+  sectionSeparator: {
+    height: 12,
+  },
+  sectionDot: {
     borderRadius: 999,
     height: 8,
     width: 8,
   },
-  breakdownName: {
-    fontSize: 14,
-    lineHeight: 17,
+  sectionLabel: {
+    fontSize: 15,
     fontWeight: '700',
+    letterSpacing: -0.2,
   },
-  breakdownAmount: {
-    fontFamily: Fonts.serif,
-    fontSize: 18,
-    lineHeight: 22,
-  },
-  sortBadge: {
-    borderRadius: 999,
-    borderWidth: 1,
+  emptyState: {
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 140,
     justifyContent: 'center',
-    minHeight: 40,
-    paddingHorizontal: 13,
-  },
-  sortBadgeText: { fontWeight: '600' },
-  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  filterChip: {
-    borderRadius: 999,
-    borderWidth: 1,
-    justifyContent: 'center',
-    minHeight: 38,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  sectionHeader: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.7,
-    marginBottom: 8,
-    marginTop: 12,
-    textTransform: 'uppercase',
-  },
-  separator: { height: 6 },
-  emptyPanel: {
-    borderRadius: 24,
-    borderWidth: 1,
-    gap: 10,
     padding: 18,
   },
   emptyTitle: {
-    fontFamily: Fonts.serif,
-    fontSize: 24,
-    lineHeight: 28,
+    fontSize: 18,
+    fontWeight: '700',
   },
-  emptyText: {
+  emptyMeta: {
     fontSize: 14,
-    lineHeight: 21,
+    textAlign: 'center',
   },
 });

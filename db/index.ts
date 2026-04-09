@@ -12,12 +12,18 @@ import { openDatabaseSync } from 'expo-sqlite';
 
 import { defaultExpenseCategories } from '@/constants/budget';
 import {
+  appPreferences,
+  type AppPreferences,
   budgetSettings,
+  type CurrencyCode,
   customCategories,
+  type NewAppPreferences,
   type NewBudgetSettings,
   type NewCustomCategory,
   type NewTransaction,
   type PaymentStatus,
+  type TextScale,
+  type ThemeMode,
   type TransactionType,
   transactions,
 } from '@/db/schema';
@@ -26,6 +32,67 @@ import { getMonthDateRange } from '@/lib/budget';
 const expoDb = openDatabaseSync('transactions.db', {
   enableChangeListener: true,
 });
+
+function columnExists(table: string, column: string) {
+  const rows = expoDb.getAllSync<{ name: string }>(`PRAGMA table_info(${table})`);
+  return rows.some((row) => row.name === column);
+}
+
+function ensureDatabaseSchema() {
+  expoDb.execSync(`
+    CREATE TABLE IF NOT EXISTS transactions (
+      id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+      title text NOT NULL,
+      amount_cents integer NOT NULL,
+      type text NOT NULL DEFAULT 'expense',
+      payment_status text NOT NULL DEFAULT 'paid',
+      category text NOT NULL,
+      spent_at integer DEFAULT (unixepoch() * 1000) NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS budget_settings (
+      id integer PRIMARY KEY NOT NULL,
+      monthly_budget_cents integer NOT NULL,
+      updated_at integer DEFAULT (unixepoch() * 1000) NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS custom_categories (
+      id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+      name text NOT NULL UNIQUE,
+      created_at integer DEFAULT (unixepoch() * 1000) NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS app_preferences (
+      id integer PRIMARY KEY NOT NULL,
+      text_scale text NOT NULL DEFAULT 'medium',
+      currency_code text NOT NULL DEFAULT 'LKR',
+      theme_mode text NOT NULL DEFAULT 'system',
+      updated_at integer DEFAULT (unixepoch() * 1000) NOT NULL
+    );
+  `);
+
+  if (!columnExists('transactions', 'type')) {
+    expoDb.execSync(`ALTER TABLE transactions ADD COLUMN type text NOT NULL DEFAULT 'expense';`);
+  }
+
+  if (!columnExists('transactions', 'payment_status')) {
+    expoDb.execSync(`ALTER TABLE transactions ADD COLUMN payment_status text NOT NULL DEFAULT 'paid';`);
+  }
+
+  if (!columnExists('app_preferences', 'text_scale')) {
+    expoDb.execSync(`ALTER TABLE app_preferences ADD COLUMN text_scale text NOT NULL DEFAULT 'medium';`);
+  }
+
+  if (!columnExists('app_preferences', 'currency_code')) {
+    expoDb.execSync(`ALTER TABLE app_preferences ADD COLUMN currency_code text NOT NULL DEFAULT 'LKR';`);
+  }
+
+  if (!columnExists('app_preferences', 'theme_mode')) {
+    expoDb.execSync(`ALTER TABLE app_preferences ADD COLUMN theme_mode text NOT NULL DEFAULT 'system';`);
+  }
+}
+
+ensureDatabaseSchema();
 
 export const db = drizzle(expoDb);
 
@@ -39,9 +106,10 @@ export type ExpenseInput = {
 };
 
 export type ExportPayload = {
-  version: 2;
+  version: 3;
   exportedAt: string;
   budgetSettings: { monthlyBudgetCents: number; updatedAt: string } | null;
+  appPreferences: { textScale: TextScale; currencyCode: CurrencyCode; themeMode: ThemeMode; updatedAt: string } | null;
   categories: string[];
   transactions: {
     title: string;
@@ -54,7 +122,7 @@ export type ExportPayload = {
 };
 
 type LegacyExportPayload = {
-  version: 1;
+  version: 1 | 2;
   exportedAt: string;
   budgetSettings: { monthlyBudgetCents: number; updatedAt: string } | null;
   categories: string[];
@@ -96,8 +164,16 @@ export function monthlyBudgetQuery() {
   return db.select().from(budgetSettings).where(eq(budgetSettings.id, 1)).limit(1);
 }
 
+export function appPreferencesQuery() {
+  return db.select().from(appPreferences).where(eq(appPreferences.id, 1)).limit(1);
+}
+
 export function getMonthlyBudget() {
   return monthlyBudgetQuery();
+}
+
+export function getAppPreferences() {
+  return appPreferencesQuery();
 }
 
 export function customCategoriesQuery() {
@@ -158,6 +234,60 @@ export async function setMonthlyBudget(amountCents: number) {
   });
 }
 
+export async function setTextScalePreference(textScale: TextScale) {
+  const values: NewAppPreferences = {
+    id: 1,
+    textScale,
+    currencyCode: 'LKR',
+    themeMode: 'system',
+    updatedAt: new Date(),
+  };
+
+  await db.insert(appPreferences).values(values).onConflictDoUpdate({
+    target: appPreferences.id,
+    set: {
+      textScale,
+      updatedAt: new Date(),
+    },
+  });
+}
+
+export async function setCurrencyCodePreference(currencyCode: CurrencyCode) {
+  const values: NewAppPreferences = {
+    id: 1,
+    textScale: 'medium',
+    currencyCode,
+    themeMode: 'system',
+    updatedAt: new Date(),
+  };
+
+  await db.insert(appPreferences).values(values).onConflictDoUpdate({
+    target: appPreferences.id,
+    set: {
+      currencyCode,
+      updatedAt: new Date(),
+    },
+  });
+}
+
+export async function setThemeModePreference(themeMode: ThemeMode) {
+  const values: NewAppPreferences = {
+    id: 1,
+    textScale: 'medium',
+    currencyCode: 'LKR',
+    themeMode,
+    updatedAt: new Date(),
+  };
+
+  await db.insert(appPreferences).values(values).onConflictDoUpdate({
+    target: appPreferences.id,
+    set: {
+      themeMode,
+      updatedAt: new Date(),
+    },
+  });
+}
+
 export async function createCustomCategory(name: string) {
   const trimmed = name.trim();
 
@@ -208,16 +338,25 @@ export async function deleteCustomCategory(id: number) {
 
 export async function exportBudgetData(): Promise<ExportPayload> {
   const [budget] = await monthlyBudgetQuery();
+  const [preferences] = await appPreferencesQuery();
   const custom = await customCategoriesQuery();
   const items = await allExpensesQuery();
 
   return {
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     budgetSettings: budget
       ? {
           monthlyBudgetCents: budget.monthlyBudgetCents,
           updatedAt: budget.updatedAt.toISOString(),
+        }
+      : null,
+    appPreferences: preferences
+      ? {
+          textScale: preferences.textScale,
+          currencyCode: preferences.currencyCode,
+          themeMode: preferences.themeMode,
+          updatedAt: preferences.updatedAt.toISOString(),
         }
       : null,
     categories: [...defaultExpenseCategories, ...custom.map((item) => item.name)],
@@ -236,11 +375,12 @@ export async function resetBudgetData() {
   await db.delete(transactions);
   await db.delete(customCategories);
   await db.delete(budgetSettings);
+  await db.delete(appPreferences);
 }
 
 export async function importBudgetData(payload: ExportPayload | LegacyExportPayload) {
   if (
-    (payload.version !== 1 && payload.version !== 2) ||
+    (payload.version !== 1 && payload.version !== 2 && payload.version !== 3) ||
     !Array.isArray(payload.transactions) ||
     !Array.isArray(payload.categories)
   ) {
@@ -251,6 +391,24 @@ export async function importBudgetData(payload: ExportPayload | LegacyExportPayl
 
   if (payload.budgetSettings) {
     await setMonthlyBudget(payload.budgetSettings.monthlyBudgetCents);
+  }
+
+  if ('appPreferences' in payload && payload.appPreferences) {
+    await db.insert(appPreferences).values({
+      id: 1,
+      textScale: payload.appPreferences.textScale,
+      currencyCode: payload.appPreferences.currencyCode ?? 'LKR',
+      themeMode: payload.appPreferences.themeMode ?? 'system',
+      updatedAt: new Date(payload.appPreferences.updatedAt),
+    }).onConflictDoUpdate({
+      target: appPreferences.id,
+      set: {
+        textScale: payload.appPreferences.textScale,
+        currencyCode: payload.appPreferences.currencyCode ?? 'LKR',
+        themeMode: payload.appPreferences.themeMode ?? 'system',
+        updatedAt: new Date(payload.appPreferences.updatedAt),
+      },
+    });
   }
 
   const customOnly = payload.categories.filter(
