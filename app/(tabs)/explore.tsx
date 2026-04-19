@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ExpenseRow } from '@/components/expense-row';
 import { ThemedText } from '@/components/themed-text';
-import { allExpensesQuery } from '@/db';
+import { allExpensesQuery, type ScopeFilter } from '@/db';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import { useCurrencyFormatter } from '@/hooks/use-currency-formatter';
 import { groupExpensesByDay, toDate } from '@/lib/budget';
@@ -35,7 +35,8 @@ function isSameCalendarDay(a: Date, b: Date) {
 export default function ActivityScreen() {
   const { colors, isDark } = useBudgetTheme();
   const { currencyCode } = useCurrencyFormatter();
-  const { data: expenses = [] } = useLiveQuery(allExpensesQuery());
+  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
+  const { data: expenses = [] } = useLiveQuery(allExpensesQuery(scopeFilter));
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [isPickerVisible, setPickerVisible] = useState(false);
   const [dateFilterMode, setDateFilterMode] = useState<DateFilterMode>('all');
@@ -161,6 +162,28 @@ export default function ActivityScreen() {
             <View style={styles.headerBlock}>
               <View style={styles.heroWrap}>
                 <View style={styles.dateFilterRow}>
+                  <View style={styles.scopeFilterRow}>
+                    {(['all', 'mine', 'hers', 'shared'] as const).map((scope) => {
+                      const isSelected = scopeFilter === scope;
+
+                      return (
+                        <Pressable
+                          key={scope}
+                          onPress={() => setScopeFilter(scope)}
+                          style={[
+                            styles.scopeChip,
+                            {
+                              backgroundColor: isSelected ? withAlpha(colors.accentStrong, 0.14) : colors.surface,
+                              borderColor: isSelected ? withAlpha(colors.accentStrong, 0.28) : withAlpha(colors.textMuted, 0.12),
+                            },
+                          ]}>
+                          <ThemedText style={[styles.scopeChipText, { color: isSelected ? colors.textPrimary : colors.textSecondary }]}>
+                            {scope === 'all' ? 'All' : scope === 'mine' ? 'Mine' : scope === 'hers' ? 'Hers' : 'Shared'}
+                          </ThemedText>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                   {Platform.OS === 'ios' ? (
                     <View style={[styles.iosDateFilterWrap, dateFilterMode !== 'date' && styles.iosDateFilterWrapCentered]}>
                       <MaterialIcons name="calendar-month" size={17} color={colors.accentStrong} />
@@ -219,7 +242,7 @@ export default function ActivityScreen() {
                     <DateTimePicker
                       value={selectedDate}
                       mode="date"
-                      display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                      display="default"
                       onChange={handleDateChange}
                       maximumDate={new Date()}
                     />
@@ -321,10 +344,24 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   dateFilterRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'center',
+    gap: 10,
     minHeight: 34,
+  },
+  scopeFilterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    justifyContent: 'center',
+  },
+  scopeChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  scopeChipText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   dateFilterButton: {
     alignItems: 'center',

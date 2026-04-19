@@ -21,6 +21,7 @@ export function ExpenseRow({ expense, index = 0, onPress, isFirst = false, isLas
   const { currencyCode } = useCurrencyFormatter();
   const categoryTint = getCategoryColor(expense.category);
   const isUnpaid = expense.paymentStatus === 'unpaid';
+  const scopeLabel = expense.scope === 'shared' ? 'Shared' : expense.scope === 'hers' ? 'Hers' : 'Mine';
   const iconName = expense.paymentStatus === 'unpaid' ? 'hourglass-empty' : 'check';
   const iconBackground = withAlpha(categoryTint, isDark ? 0.18 : 0.12);
   const iconBorder = withAlpha(categoryTint, isDark ? 0.3 : 0.22);
@@ -87,6 +88,9 @@ export function ExpenseRow({ expense, index = 0, onPress, isFirst = false, isLas
                     <Text style={[styles.statusPillText, { color: categoryTint }]}>Unpaid</Text>
                   </View>
                 ) : null}
+                <View style={[styles.scopePill, { backgroundColor: withAlpha(colors.textMuted, isDark ? 0.16 : 0.08) }]}>
+                  <Text style={[styles.scopePillText, { color: colors.textSecondary }]}>{scopeLabel}</Text>
+                </View>
               </View>
             </View>
           </View>
@@ -179,6 +183,17 @@ const styles = StyleSheet.create({
     width: 6,
   },
   statusPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+    textTransform: 'uppercase',
+  },
+  scopePill: {
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  scopePillText: {
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.2,

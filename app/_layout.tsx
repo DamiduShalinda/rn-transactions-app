@@ -71,6 +71,22 @@ export default function RootLayout() {
                   presentation: 'card',
                 }}
               />
+              <Stack.Screen
+                name="balances"
+                options={{
+                  animation: 'slide_from_right',
+                  headerShown: false,
+                  presentation: 'card',
+                }}
+              />
+              <Stack.Screen
+                name="settings-people"
+                options={{
+                  animation: 'slide_from_right',
+                  headerShown: false,
+                  presentation: 'card',
+                }}
+              />
               <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
             </Stack>
             <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />

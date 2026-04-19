@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppPreferences } from '@/components/app-preferences-provider';
 import { ThemedText } from '@/components/themed-text';
 import { themeModeLabels } from '@/constants/theme';
-import { customCategoriesQuery, monthlyBudgetQuery } from '@/db';
+import { customCategoriesQuery, monthlyBudgetQuery, peopleQuery } from '@/db';
 import type { ThemeMode } from '@/db/schema';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import { useCurrencyFormatter } from '@/hooks/use-currency-formatter';
@@ -22,10 +22,12 @@ export default function SettingsScreen() {
   const { formatMoney, currencyCode } = useCurrencyFormatter();
   const { data: budgetRows = [] } = useLiveQuery(monthlyBudgetQuery());
   const { data: customCategories = [] } = useLiveQuery(customCategoriesQuery());
+  const { data: people = [] } = useLiveQuery(peopleQuery());
   const { themeMode, textScale, setThemeMode } = useAppPreferences();
 
   const monthlyBudget = budgetRows[0]?.monthlyBudgetCents ?? null;
   const categoryCount = customCategories.length + 6;
+  const coupleSummary = people.length >= 2 ? `${people[0]?.name ?? 'Me'} and ${people[1]?.name ?? 'Partner'}` : 'Set up couple mode';
 
   async function handleThemeChange(value: ThemeMode) {
     await setThemeMode(value);
@@ -87,6 +89,14 @@ export default function SettingsScreen() {
 
         <Section title="Preferences" tint={colors.textMuted}>
           <View style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <PreferenceRow
+              label="People"
+              value={coupleSummary}
+              icon="people-outline"
+              colors={colors}
+              withDivider
+              onPress={() => router.push('/settings-people' as never)}
+            />
             <PreferenceRow
               label="Currency"
               value={currencyCode}

@@ -7,23 +7,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppPreferences } from '@/components/app-preferences-provider';
 import { ThemedText } from '@/components/themed-text';
 import { scaleValue } from '@/constants/theme';
-import type { ExpenseInput } from '@/db';
-import type { PaymentStatus, TransactionType } from '@/db/schema';
+import { PARTNER_PERSON_ID, SELF_PERSON_ID, type CreateTransactionInput } from '@/db';
+import type { Person, PaymentStatus, ShareMode, TransactionScope, TransactionType } from '@/db/schema';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import { formatInputFromCents, formatShortDate, parseCurrencyInput } from '@/lib/budget';
 import { getCategoryColor, withAlpha } from '@/lib/category-colors';
 
 type TransactionFormProps = {
   categories: string[];
+  people: Person[];
   onCancel?: () => void;
-  onSubmit: (input: Required<Pick<ExpenseInput, 'title' | 'amountCents' | 'category' | 'spentAt'>> & {
-    type: TransactionType;
-    paymentStatus: PaymentStatus;
-  }) => Promise<void>;
+  onSubmit: (input: CreateTransactionInput) => Promise<void>;
 };
 
 type DatePreset = 'today' | 'yesterday' | 'custom';
 type PickerMode = 'date' | 'time';
+type PayerMode = 'me' | 'partner' | 'both';
 type MaterialIconName = ComponentProps<typeof MaterialIcons>['name'];
 
 function formatCustomDateLabel(date: Date) {
@@ -35,32 +34,76 @@ function formatCustomDateLabel(date: Date) {
   }).format(date);
 }
 
-export function TransactionForm({ categories, onSubmit }: TransactionFormProps) {
+function getPersonName(people: Person[], id: string, fallback: string) {
+  return people.find((person) => person.id === id)?.name ?? fallback;
+}
+
+function OptionButton({
+  colors,
+  icon,
+  isSelected,
+  label,
+  onPress,
+}: {
+  colors: ReturnType<typeof useBudgetTheme>['colors'];
+  icon?: MaterialIconName;
+  isSelected: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.optionButton,
+        {
+          backgroundColor: isSelected ? withAlpha(colors.accentStrong, 0.12) : colors.surface,
+          borderColor: isSelected ? withAlpha(colors.accentStrong, 0.28) : withAlpha(colors.textMuted, 0.12),
+        },
+      ]}>
+      {icon ? <MaterialIcons name={icon} size={16} color={isSelected ? colors.accentStrong : colors.textMuted} /> : null}
+      <ThemedText style={[styles.optionButtonText, { color: isSelected ? colors.textPrimary : colors.textSecondary }]}>
+        {label}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
+export function TransactionForm({ categories, people, onSubmit }: TransactionFormProps) {
   const { colors } = useBudgetTheme();
   const { textScale } = useAppPreferences();
   const insets = useSafeAreaInsets();
   const [amount, setAmount] = useState('');
   const [title, setTitle] = useState('');
+  const [notes, setNotes] = useState('');
   const [category, setCategory] = useState('Food');
-  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('paid');
+  const [scope, setScope] = useState<TransactionScope>('mine');
+  const [transactionType, setTransactionType] = useState<TransactionType>('expense');
+  const [createdByPersonId, setCreatedByPersonId] = useState(SELF_PERSON_ID);
+  const [recordedForPersonId, setRecordedForPersonId] = useState<string | undefined>(undefined);
+  const [ownerPersonId, setOwnerPersonId] = useState(SELF_PERSON_ID);
   const [datePreset, setDatePreset] = useState<DatePreset>('today');
   const [customDate, setCustomDate] = useState<Date | null>(null);
   const [isPickerVisible, setIsPickerVisible] = useState(false);
   const [pickerMode, setPickerMode] = useState<PickerMode>('date');
+  const [payerMode, setPayerMode] = useState<PayerMode>('me');
+  const [shareMode, setShareMode] = useState<ShareMode>('equal');
+  const [myContribution, setMyContribution] = useState('');
+  const [partnerContribution, setPartnerContribution] = useState('');
+  const [myShare, setMyShare] = useState('');
+  const [partnerShare, setPartnerShare] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
 
   const visibleCategories = useMemo(() => categories.slice(0, 8), [categories]);
   const selectedCategory = visibleCategories.includes(category) ? category : (visibleCategories[0] ?? 'Other');
+  const myName = getPersonName(people, SELF_PERSON_ID, 'Me');
+  const partnerName = getPersonName(people, PARTNER_PERSON_ID, 'Partner');
   const amountInputStyle = {
     fontSize: scaleValue(58, textScale),
     lineHeight: scaleValue(64, textScale),
     minHeight: scaleValue(82, textScale),
-  };
-  const noteInputStyle = {
-    fontSize: scaleValue(16, textScale),
-    minHeight: scaleValue(48, textScale),
   };
 
   const selectedDate = useMemo(() => {
@@ -76,6 +119,9 @@ export function TransactionForm({ categories, onSubmit }: TransactionFormProps) 
     return nextDate;
   }, [customDate, datePreset]);
 
+  const totalAmountCents = parseCurrencyInput(amount);
+  const computedOwner = scope === 'hers' ? PARTNER_PERSON_ID : scope === 'shared' ? (ownerPersonId || SELF_PERSON_ID) : SELF_PERSON_ID;
+  const paymentStatus: PaymentStatus = transactionType === 'loan' ? 'unpaid' : 'paid';
   const dateHelperText =
     datePreset === 'custom'
       ? customDate
@@ -83,10 +129,17 @@ export function TransactionForm({ categories, onSubmit }: TransactionFormProps) 
         : 'Choose a date and time'
       : formatShortDate(selectedDate ?? new Date());
   const customLabel = customDate ? formatCustomDateLabel(customDate) : 'Custom';
-  const paymentOptions: { value: PaymentStatus; icon: MaterialIconName; label: string }[] = [
-    { value: 'paid', icon: 'task-alt', label: 'Paid' },
-    { value: 'unpaid', icon: 'hourglass-empty', label: 'Unpaid' },
-  ];
+
+  function resetSharedDefaults(nextScope: TransactionScope) {
+    if (nextScope !== 'shared') {
+      setPayerMode('me');
+      setShareMode('equal');
+      setMyContribution('');
+      setPartnerContribution('');
+      setMyShare('');
+      setPartnerShare('');
+    }
+  }
 
   function openAndroidDateTimePicker(value: Date) {
     DateTimePickerAndroid.open({
@@ -172,11 +225,50 @@ export function TransactionForm({ categories, onSubmit }: TransactionFormProps) 
     setPickerMode('date');
   }
 
-  async function handleSave() {
-    const amountCents = parseCurrencyInput(amount);
-    const trimmedTitle = title.trim();
+  function buildSharedContributions() {
+    if (scope !== 'shared' || totalAmountCents <= 0) {
+      return undefined;
+    }
 
-    if (!amountCents) {
+    if (payerMode === 'me') {
+      return [{ personId: SELF_PERSON_ID, amountCents: totalAmountCents }];
+    }
+
+    if (payerMode === 'partner') {
+      return [{ personId: PARTNER_PERSON_ID, amountCents: totalAmountCents }];
+    }
+
+    const myAmount = parseCurrencyInput(myContribution);
+    const partnerAmount = parseCurrencyInput(partnerContribution);
+    return [
+      { personId: SELF_PERSON_ID, amountCents: myAmount },
+      { personId: PARTNER_PERSON_ID, amountCents: partnerAmount },
+    ];
+  }
+
+  function buildSharedShares() {
+    if (scope !== 'shared' || totalAmountCents <= 0) {
+      return undefined;
+    }
+
+    if (shareMode === 'equal') {
+      const selfShare = Math.floor(totalAmountCents / 2);
+      return [
+        { personId: SELF_PERSON_ID, amountCents: selfShare, shareMode: 'equal' as const },
+        { personId: PARTNER_PERSON_ID, amountCents: totalAmountCents - selfShare, shareMode: 'equal' as const },
+      ];
+    }
+
+    return [
+      { personId: SELF_PERSON_ID, amountCents: parseCurrencyInput(myShare), shareMode: 'custom' as const },
+      { personId: PARTNER_PERSON_ID, amountCents: parseCurrencyInput(partnerShare), shareMode: 'custom' as const },
+    ];
+  }
+
+  async function handleSave() {
+    const trimmedTitle = title.trim() || selectedCategory;
+
+    if (!totalAmountCents) {
       setError('Enter an amount.');
       return;
     }
@@ -184,6 +276,25 @@ export function TransactionForm({ categories, onSubmit }: TransactionFormProps) 
     if (datePreset === 'custom' && !customDate) {
       setError('Choose a date and time.');
       return;
+    }
+
+    const contributions = buildSharedContributions();
+    const shares = buildSharedShares();
+
+    if (scope === 'shared' && payerMode === 'both') {
+      const contributionsTotal = contributions?.reduce((sum, row) => sum + row.amountCents, 0) ?? 0;
+      if (contributionsTotal !== totalAmountCents) {
+        setError('Shared contributions must add up to the full amount.');
+        return;
+      }
+    }
+
+    if (scope === 'shared' && shareMode === 'custom') {
+      const sharesTotal = shares?.reduce((sum, row) => sum + row.amountCents, 0) ?? 0;
+      if (sharesTotal !== totalAmountCents) {
+        setError('Custom shares must add up to the full amount.');
+        return;
+      }
     }
 
     setIsSaving(true);
@@ -196,17 +307,23 @@ export function TransactionForm({ categories, onSubmit }: TransactionFormProps) 
       spentAt.setDate(spentAt.getDate() - 1);
     }
 
-    try {
-      const transactionType: TransactionType = paymentStatus === 'unpaid' ? 'loan' : 'expense';
+    const payload: CreateTransactionInput = {
+      title: trimmedTitle,
+      category: selectedCategory,
+      totalAmountCents,
+      spentAt: spentAt.getTime(),
+      scope,
+      ownerPersonId: computedOwner,
+      createdByPersonId,
+      recordedForPersonId,
+      paymentStatus,
+      contributions,
+      shares,
+      notes: notes.trim() || undefined,
+    };
 
-      await onSubmit({
-        title: trimmedTitle || selectedCategory,
-        amountCents,
-        category: selectedCategory,
-        spentAt,
-        type: transactionType,
-        paymentStatus,
-      });
+    try {
+      await onSubmit(payload);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'Unable to save transaction.');
       setIsSaving(false);
@@ -219,8 +336,7 @@ export function TransactionForm({ categories, onSubmit }: TransactionFormProps) 
         ref={scrollViewRef}
         contentContainerStyle={[styles.content, { paddingBottom: 24 }]}
         keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
+        showsVerticalScrollIndicator={false}>
         <View style={styles.amountBlock}>
           <TextInput
             value={amount}
@@ -233,94 +349,185 @@ export function TransactionForm({ categories, onSubmit }: TransactionFormProps) 
             placeholderTextColor={colors.textMuted}
             keyboardType="decimal-pad"
             style={[styles.amountInput, amountInputStyle, { color: colors.textPrimary }]}
-            accessibilityLabel="Expense amount"
+            accessibilityLabel="Transaction amount"
             textAlign="center"
           />
           <ThemedText style={[styles.currencyLabel, { color: colors.textSecondary }]}>
-            {amount ? formatInputFromCents(parseCurrencyInput(amount)) : 'LKR'}
+            {amount ? formatInputFromCents(totalAmountCents) : 'LKR'}
           </ThemedText>
         </View>
 
-        <View style={styles.controlRow}>
-          <View style={[styles.controlPanel, { borderBottomColor: withAlpha(colors.textMuted, 0.12) }]}>
-            <ThemedText style={[styles.sectionLabel, { color: colors.textMuted }]}>Status</ThemedText>
-            <View style={styles.inlineOptions}>
-              {paymentOptions.map((option) => {
-                const isSelected = paymentStatus === option.value;
-
-                return (
-                  <Pressable
-                    key={option.value}
-                    onPress={() => setPaymentStatus(option.value)}
-                    style={styles.inlineOption}
-                    accessibilityRole="button"
-                    accessibilityLabel={option.label}
-                    accessibilityState={{ selected: isSelected }}
-                  >
-                    <ThemedText style={[styles.inlineOptionText, { color: isSelected ? colors.accentStrong : colors.textSecondary }]}>
-                      {option.label}
-                    </ThemedText>
-                    <View
-                      style={[
-                        styles.inlineUnderline,
-                        { backgroundColor: isSelected ? colors.accentStrong : 'transparent' },
-                      ]}
-                    />
-                  </Pressable>
-                );
-              })}
-            </View>
+        <View style={styles.section}>
+          <ThemedText style={[styles.sectionLabel, { color: colors.textMuted }]}>Who is this for?</ThemedText>
+          <View style={styles.optionGrid}>
+            {([
+              { label: 'Mine', value: 'mine' as const, icon: 'person' as MaterialIconName },
+              { label: 'Hers', value: 'hers' as const, icon: 'favorite-border' as MaterialIconName },
+              { label: 'Shared', value: 'shared' as const, icon: 'people-outline' as MaterialIconName },
+            ]).map((option) => (
+              <OptionButton
+                key={option.value}
+                colors={colors}
+                icon={option.icon}
+                isSelected={scope === option.value}
+                label={option.label}
+                onPress={() => {
+                  setScope(option.value);
+                  setOwnerPersonId(option.value === 'hers' ? PARTNER_PERSON_ID : SELF_PERSON_ID);
+                  setRecordedForPersonId(option.value === 'hers' ? PARTNER_PERSON_ID : undefined);
+                  resetSharedDefaults(option.value);
+                }}
+              />
+            ))}
           </View>
+        </View>
 
-          <View style={[styles.controlPanel, { borderBottomColor: withAlpha(colors.textMuted, 0.12) }]}>
-            <View style={styles.dateHeader}>
-              <ThemedText style={[styles.sectionLabel, { color: colors.textMuted }]}>Date</ThemedText>
-              <ThemedText style={[styles.dateSummary, { color: colors.textSecondary }]}>{dateHelperText}</ThemedText>
+        <View style={styles.section}>
+          <ThemedText style={[styles.sectionLabel, { color: colors.textMuted }]}>Transaction kind</ThemedText>
+          <View style={styles.optionGrid}>
+            {([
+              { label: 'Expense', value: 'expense' as const, icon: 'receipt-long' as MaterialIconName },
+              { label: 'Loan', value: 'loan' as const, icon: 'payments' as MaterialIconName },
+            ]).map((option) => (
+              <OptionButton
+                key={option.value}
+                colors={colors}
+                icon={option.icon}
+                isSelected={transactionType === option.value}
+                label={option.label}
+                onPress={() => setTransactionType(option.value)}
+              />
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <ThemedText style={[styles.sectionLabel, { color: colors.textMuted }]}>Who entered this?</ThemedText>
+          <View style={styles.optionGrid}>
+            <OptionButton colors={colors} isSelected={createdByPersonId === SELF_PERSON_ID} label={myName} onPress={() => setCreatedByPersonId(SELF_PERSON_ID)} />
+            <OptionButton colors={colors} isSelected={createdByPersonId === PARTNER_PERSON_ID} label={partnerName} onPress={() => setCreatedByPersonId(PARTNER_PERSON_ID)} />
+          </View>
+          <ThemedText style={[styles.sectionLabel, styles.subLabel, { color: colors.textMuted }]}>Recorded on behalf of</ThemedText>
+          <View style={styles.optionGrid}>
+            <OptionButton colors={colors} isSelected={!recordedForPersonId} label="No one" onPress={() => setRecordedForPersonId(undefined)} />
+            <OptionButton colors={colors} isSelected={recordedForPersonId === SELF_PERSON_ID} label={myName} onPress={() => setRecordedForPersonId(SELF_PERSON_ID)} />
+            <OptionButton colors={colors} isSelected={recordedForPersonId === PARTNER_PERSON_ID} label={partnerName} onPress={() => setRecordedForPersonId(PARTNER_PERSON_ID)} />
+          </View>
+        </View>
+
+        {scope === 'shared' ? (
+          <View style={styles.section}>
+            <ThemedText style={[styles.sectionLabel, { color: colors.textMuted }]}>Who paid?</ThemedText>
+            <View style={styles.optionGrid}>
+              <OptionButton colors={colors} isSelected={payerMode === 'me'} label={myName} onPress={() => setPayerMode('me')} />
+              <OptionButton colors={colors} isSelected={payerMode === 'partner'} label={partnerName} onPress={() => setPayerMode('partner')} />
+              <OptionButton colors={colors} isSelected={payerMode === 'both'} label="Both" onPress={() => setPayerMode('both')} />
             </View>
-            <View style={styles.dateChips}>
-              {(['today', 'yesterday', 'custom'] as const).map((option) => {
-                const isSelected = datePreset === option;
 
-                return (
-                  <Pressable
-                    key={option}
-                    onPress={() => {
-                      if (option === 'custom') {
-                        handleCustomPress();
-                        return;
-                      }
+            {payerMode === 'both' ? (
+              <View style={styles.splitInputs}>
+                <View style={styles.splitField}>
+                  <ThemedText style={[styles.fieldLabel, { color: colors.textSecondary }]}>{myName} paid</ThemedText>
+                  <TextInput
+                    value={myContribution}
+                    onChangeText={setMyContribution}
+                    placeholder="0.00"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="decimal-pad"
+                    style={[styles.inlineInput, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.surface }]}
+                  />
+                </View>
+                <View style={styles.splitField}>
+                  <ThemedText style={[styles.fieldLabel, { color: colors.textSecondary }]}>{partnerName} paid</ThemedText>
+                  <TextInput
+                    value={partnerContribution}
+                    onChangeText={setPartnerContribution}
+                    placeholder="0.00"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="decimal-pad"
+                    style={[styles.inlineInput, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.surface }]}
+                  />
+                </View>
+              </View>
+            ) : null}
 
-                      setDatePreset(option);
-                      setIsPickerVisible(false);
-                      setPickerMode('date');
-                      if (error) setError(null);
-                    }}
-                    style={[
-                      styles.dateChip,
-                      {
-                        backgroundColor: isSelected ? withAlpha(colors.textPrimary, 0.06) : 'transparent',
-                        borderColor: 'transparent',
-                      },
-                    ]}
-                  >
-                    <ThemedText style={[styles.dateChipText, { color: isSelected ? colors.textPrimary : colors.textSecondary }]}>
-                      {option === 'today' ? 'Today' : option === 'yesterday' ? 'Yesterday' : customLabel}
-                    </ThemedText>
-                  </Pressable>
-                );
-              })}
+            <ThemedText style={[styles.sectionLabel, styles.subLabel, { color: colors.textMuted }]}>How should this be split?</ThemedText>
+            <View style={styles.optionGrid}>
+              <OptionButton colors={colors} isSelected={shareMode === 'equal'} label="Equal" onPress={() => setShareMode('equal')} />
+              <OptionButton colors={colors} isSelected={shareMode === 'custom'} label="Custom" onPress={() => setShareMode('custom')} />
             </View>
+
+            {shareMode === 'custom' ? (
+              <View style={styles.splitInputs}>
+                <View style={styles.splitField}>
+                  <ThemedText style={[styles.fieldLabel, { color: colors.textSecondary }]}>{myName} share</ThemedText>
+                  <TextInput
+                    value={myShare}
+                    onChangeText={setMyShare}
+                    placeholder="0.00"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="decimal-pad"
+                    style={[styles.inlineInput, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.surface }]}
+                  />
+                </View>
+                <View style={styles.splitField}>
+                  <ThemedText style={[styles.fieldLabel, { color: colors.textSecondary }]}>{partnerName} share</ThemedText>
+                  <TextInput
+                    value={partnerShare}
+                    onChangeText={setPartnerShare}
+                    placeholder="0.00"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="decimal-pad"
+                    style={[styles.inlineInput, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.surface }]}
+                  />
+                </View>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        <View style={styles.section}>
+          <View style={styles.dateHeader}>
+            <ThemedText style={[styles.sectionLabel, { color: colors.textMuted }]}>Date</ThemedText>
+            <ThemedText style={[styles.dateSummary, { color: colors.textSecondary }]}>{dateHelperText}</ThemedText>
+          </View>
+          <View style={styles.dateChips}>
+            {(['today', 'yesterday', 'custom'] as const).map((option) => {
+              const isSelected = datePreset === option;
+
+              return (
+                <Pressable
+                  key={option}
+                  onPress={() => {
+                    if (option === 'custom') {
+                      handleCustomPress();
+                      return;
+                    }
+
+                    setDatePreset(option);
+                    setIsPickerVisible(false);
+                    setPickerMode('date');
+                    if (error) setError(null);
+                  }}
+                  style={[
+                    styles.dateChip,
+                    {
+                      backgroundColor: isSelected ? withAlpha(colors.textPrimary, 0.06) : 'transparent',
+                      borderColor: withAlpha(colors.textMuted, 0.12),
+                    },
+                  ]}>
+                  <ThemedText style={[styles.dateChipText, { color: isSelected ? colors.textPrimary : colors.textSecondary }]}>
+                    {option === 'today' ? 'Today' : option === 'yesterday' ? 'Yesterday' : customLabel}
+                  </ThemedText>
+                </Pressable>
+              );
+            })}
           </View>
         </View>
 
         {datePreset === 'custom' && Platform.OS !== 'android' && isPickerVisible ? (
           <View style={[styles.pickerCard, { backgroundColor: colors.surface, borderColor: withAlpha(colors.textMuted, 0.12) }]}>
-            <DateTimePicker
-              mode={pickerMode}
-              value={customDate ?? new Date()}
-              display="spinner"
-              onChange={handleIosPickerChange}
-            />
+            <DateTimePicker mode={pickerMode} value={customDate ?? new Date()} display="spinner" onChange={handleIosPickerChange} />
           </View>
         ) : null}
 
@@ -341,19 +548,9 @@ export function TransactionForm({ categories, onSubmit }: TransactionFormProps) 
                       backgroundColor: isSelected ? withAlpha(categoryColor, 0.1) : colors.surface,
                       borderColor: isSelected ? withAlpha(categoryColor, 0.18) : withAlpha(colors.textMuted, 0.08),
                     },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
-                >
-                  <View
-                    style={[
-                      styles.categoryDot,
-                      { backgroundColor: isSelected ? categoryColor : withAlpha(colors.textMuted, 0.4) },
-                    ]}
-                  />
-                  <ThemedText style={[styles.chipText, { color: isSelected ? colors.textPrimary : colors.textSecondary }]}>
-                    {item}
-                  </ThemedText>
+                  ]}>
+                  <View style={[styles.categoryDot, { backgroundColor: isSelected ? categoryColor : withAlpha(colors.textMuted, 0.4) }]} />
+                  <ThemedText style={[styles.chipText, { color: isSelected ? colors.textPrimary : colors.textSecondary }]}>{item}</ThemedText>
                 </Pressable>
               );
             })}
@@ -361,27 +558,40 @@ export function TransactionForm({ categories, onSubmit }: TransactionFormProps) 
         </View>
 
         <View style={styles.section}>
-          <ThemedText style={[styles.sectionLabel, { color: colors.textMuted }]}>Note</ThemedText>
-          <View style={[styles.noteRow, { borderBottomColor: withAlpha(colors.textMuted, 0.12) }]}>
-            <MaterialIcons name="edit-note" size={18} color={colors.textMuted} />
-            <TextInput
-              value={title}
-              onChangeText={(value) => {
-                setTitle(value);
-                if (error) setError(null);
-              }}
-              onFocus={() => {
-                requestAnimationFrame(() => {
-                  scrollViewRef.current?.scrollToEnd({ animated: true });
-                });
-              }}
-              placeholder="Add note"
-              placeholderTextColor={colors.textMuted}
-              style={[styles.noteInput, noteInputStyle, { color: colors.textPrimary }]}
-              maxLength={48}
-              accessibilityLabel="Expense note"
-            />
-          </View>
+          <ThemedText style={[styles.sectionLabel, { color: colors.textMuted }]}>Title</ThemedText>
+          <TextInput
+            value={title}
+            onChangeText={(value) => {
+              setTitle(value);
+              if (error) setError(null);
+            }}
+            placeholder="Transaction title"
+            placeholderTextColor={colors.textMuted}
+            style={[styles.textInput, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.surface }]}
+            accessibilityLabel="Transaction title"
+          />
+        </View>
+
+        <View style={styles.section}>
+          <ThemedText style={[styles.sectionLabel, { color: colors.textMuted }]}>Notes</ThemedText>
+          <TextInput
+            value={notes}
+            onChangeText={(value) => {
+              setNotes(value);
+              if (error) setError(null);
+            }}
+            onFocus={() => {
+              requestAnimationFrame(() => {
+                scrollViewRef.current?.scrollToEnd({ animated: true });
+              });
+            }}
+            placeholder="Optional notes"
+            placeholderTextColor={colors.textMuted}
+            style={[styles.notesInput, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.surface }]}
+            multiline
+            textAlignVertical="top"
+            accessibilityLabel="Transaction notes"
+          />
         </View>
 
         {error ? <ThemedText style={[styles.error, { color: colors.danger }]}>{error}</ThemedText> : null}
@@ -395,8 +605,7 @@ export function TransactionForm({ categories, onSubmit }: TransactionFormProps) 
             borderTopColor: withAlpha(colors.textMuted, 0.08),
             paddingBottom: Math.max(insets.bottom, 10),
           },
-        ]}
-      >
+        ]}>
         <Pressable
           onPress={handleSave}
           disabled={isSaving}
@@ -404,8 +613,7 @@ export function TransactionForm({ categories, onSubmit }: TransactionFormProps) 
             styles.saveButton,
             { backgroundColor: colors.accent, borderColor: colors.accent },
             isSaving && styles.buttonDisabled,
-          ]}
-        >
+          ]}>
           <MaterialIcons name={isSaving ? 'hourglass-top' : 'check'} size={20} color="#FFFFFF" />
           <ThemedText style={styles.primaryButtonText}>{isSaving ? 'Saving...' : 'Save transaction'}</ThemedText>
         </Pressable>
@@ -443,29 +651,46 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.4,
   },
-  controlRow: {
-    gap: 14,
+  subLabel: {
+    marginTop: 6,
   },
-  controlPanel: {
-    gap: 8,
-    borderBottomWidth: 1,
-    paddingBottom: 10,
-  },
-  inlineOptions: {
+  optionGrid: {
     flexDirection: 'row',
-    gap: 18,
+    flexWrap: 'wrap',
+    gap: 8,
   },
-  inlineOption: {
-    gap: 6,
+  optionButton: {
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 8,
+    minHeight: 42,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
-  inlineOptionText: {
+  optionButtonText: {
     fontSize: 14,
     fontWeight: '700',
   },
-  inlineUnderline: {
-    borderRadius: 999,
-    height: 2,
-    width: '100%',
+  splitInputs: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  splitField: {
+    flex: 1,
+    gap: 6,
+  },
+  fieldLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  inlineInput: {
+    borderRadius: 12,
+    borderWidth: 1,
+    fontSize: 16,
+    minHeight: 46,
+    paddingHorizontal: 12,
   },
   dateHeader: {
     alignItems: 'center',
@@ -520,40 +745,52 @@ const styles = StyleSheet.create({
   },
   categoryDot: {
     borderRadius: 999,
-    height: 7,
-    width: 7,
+    height: 8,
+    width: 8,
   },
   chipText: {
     fontSize: 14,
     fontWeight: '600',
   },
-  noteRow: {
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    flexDirection: 'row',
-    gap: 10,
-    minHeight: 44,
+  textInput: {
+    borderRadius: 14,
+    borderWidth: 1,
+    fontSize: 16,
+    minHeight: 48,
+    paddingHorizontal: 14,
   },
-  noteInput: {
-    flex: 1,
-    paddingHorizontal: 0,
+  notesInput: {
+    borderRadius: 14,
+    borderWidth: 1,
+    fontSize: 16,
+    minHeight: 96,
+    paddingHorizontal: 14,
+    paddingTop: 14,
   },
   error: {
     fontSize: 14,
+    fontWeight: '600',
   },
   footer: {
     borderTopWidth: 1,
-    paddingTop: 10,
+    marginTop: 10,
+    paddingTop: 12,
   },
   saveButton: {
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
     flexDirection: 'row',
     gap: 8,
     justifyContent: 'center',
-    minHeight: 46,
+    minHeight: 54,
   },
-  primaryButtonText: { color: '#FFFFFF', fontWeight: '700' },
-  buttonDisabled: { opacity: 0.55 },
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  buttonDisabled: {
+    opacity: 0.7,
+  },
 });

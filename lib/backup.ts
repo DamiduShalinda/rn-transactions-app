@@ -53,7 +53,7 @@ export async function readPickedJson(uri: string) {
 
 export function createTemplatePayload(): ExportPayload {
   return {
-    version: 3,
+    version: 4,
     exportedAt: new Date().toISOString(),
     budgetSettings: {
       monthlyBudgetCents: 150000,
@@ -66,15 +66,43 @@ export function createTemplatePayload(): ExportPayload {
       updatedAt: new Date().toISOString(),
     },
     categories: ['Food', 'Transport', 'Bills', 'Shopping', 'Health', 'Other', 'Pets'],
+    people: [
+      {
+        id: 'person_self',
+        name: 'Me',
+        kind: 'self',
+        isActive: true,
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: 'person_partner',
+        name: 'Partner',
+        kind: 'partner',
+        isActive: true,
+        createdAt: new Date().toISOString(),
+      },
+    ],
     transactions: [
       {
+        id: 1,
         title: 'Groceries',
         amountCents: 6200,
         type: 'expense',
         paymentStatus: 'paid',
         category: 'Food',
         spentAt: new Date().toISOString(),
+        scope: 'mine',
+        ownerPersonId: 'person_self',
+        createdByPersonId: 'person_self',
+        recordedForPersonId: null,
+        settlementStatus: 'none',
+        parentTransactionId: null,
+        notes: null,
+        updatedAt: new Date().toISOString(),
       },
     ],
+    loanRepayments: [],
+    transactionContributions: [],
+    transactionShares: [],
   };
 }

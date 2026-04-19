@@ -9,20 +9,21 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { TransactionForm } from '@/components/transaction-form';
 import { defaultExpenseCategories } from '@/constants/budget';
-import { createExpense, customCategoriesQuery } from '@/db';
+import { createTransactionV2, customCategoriesQuery, peopleQuery } from '@/db';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 
 export default function AddTransactionScreen() {
   const { colors } = useBudgetTheme();
   const { data: customCategories = [] } = useLiveQuery(customCategoriesQuery());
+  const { data: people = [] } = useLiveQuery(peopleQuery());
 
   const categories = useMemo(
     () => [...defaultExpenseCategories, ...customCategories.map((item) => item.name)],
     [customCategories],
   );
 
-  async function handleSubmit(input: Parameters<typeof createExpense>[0]) {
-    await createExpense(input);
+  async function handleSubmit(input: Parameters<typeof createTransactionV2>[0]) {
+    await createTransactionV2(input);
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     router.back();
   }
@@ -45,7 +46,7 @@ export default function AddTransactionScreen() {
               <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Add transaction</ThemedText>
             </View>
           </View>
-          <TransactionForm categories={categories} onCancel={() => router.back()} onSubmit={handleSubmit} />
+          <TransactionForm categories={categories} people={people} onCancel={() => router.back()} onSubmit={handleSubmit} />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

@@ -1,4 +1,4 @@
-import type { CurrencyCode, Transaction } from '@/db/schema';
+import type { CurrencyCode, Transaction, TransactionScope } from '@/db/schema';
 
 export function isBudgetRelevantTransaction(transaction: Pick<Transaction, 'type' | 'paymentStatus'>) {
   return transaction.type === 'expense' || transaction.paymentStatus === 'paid';
@@ -6,6 +6,30 @@ export function isBudgetRelevantTransaction(transaction: Pick<Transaction, 'type
 
 export function getBudgetRelevantExpenses(expenses: Transaction[]) {
   return expenses.filter(isBudgetRelevantTransaction);
+}
+
+export function getTransactionsByScope(expenses: Transaction[], scope: TransactionScope | 'all') {
+  if (scope === 'all') {
+    return expenses;
+  }
+
+  return expenses.filter((expense) => expense.scope === scope);
+}
+
+export function getScopedTotal(expenses: Transaction[], scope: TransactionScope | 'all') {
+  return getTransactionsByScope(expenses, scope).reduce((sum, expense) => sum + expense.amountCents, 0);
+}
+
+export function getSharedExposureTotal(expenses: Transaction[]) {
+  return expenses
+    .filter((expense) => expense.scope === 'shared' || expense.settlementStatus === 'open' || expense.settlementStatus === 'partial')
+    .reduce((sum, expense) => sum + expense.amountCents, 0);
+}
+
+export function getUnpaidExposureTotal(expenses: Transaction[]) {
+  return expenses
+    .filter((expense) => expense.paymentStatus === 'unpaid' || expense.settlementStatus === 'open' || expense.settlementStatus === 'partial')
+    .reduce((sum, expense) => sum + expense.amountCents, 0);
 }
 
 export function formatCurrency(amountCents: number, currencyCode: CurrencyCode = 'LKR') {
