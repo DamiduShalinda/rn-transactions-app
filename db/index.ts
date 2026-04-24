@@ -37,10 +37,10 @@ const expoDb = openDatabaseSync('transactions.db', {
   enableChangeListener: true,
 });
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 export const PERSONAL_SPACE_ID = 'space_personal';
-export const HOUSEHOLD_SPACE_ID = 'space_household';
+export const HOME_SPACE_ID = 'space_home';
 export const CURRENT_USER_MEMBER_ID = 'member_me';
 export const PARTNER_MEMBER_ID = 'member_partner';
 export const DEFAULT_BUDGET_ID = 'budget_monthly';
@@ -208,12 +208,12 @@ function seedDefaults() {
     INSERT OR IGNORE INTO spaces (id, name, type, is_archived, created_at, updated_at)
     VALUES
       ('${PERSONAL_SPACE_ID}', 'Personal', 'personal', 0, ${now}, ${now}),
-      ('${HOUSEHOLD_SPACE_ID}', 'Home', 'household', 0, ${now}, ${now});
+      ('${HOME_SPACE_ID}', 'Home', 'home', 0, ${now}, ${now});
 
     INSERT OR IGNORE INTO space_members (id, space_id, name, role, is_current_user, created_at)
     VALUES
-      ('${CURRENT_USER_MEMBER_ID}', '${HOUSEHOLD_SPACE_ID}', 'Me', 'owner', 1, ${now}),
-      ('${PARTNER_MEMBER_ID}', '${HOUSEHOLD_SPACE_ID}', 'Partner', 'member', 0, ${now});
+      ('${CURRENT_USER_MEMBER_ID}', '${HOME_SPACE_ID}', 'Me', 'owner', 1, ${now}),
+      ('${PARTNER_MEMBER_ID}', '${HOME_SPACE_ID}', 'Partner', 'member', 0, ${now});
 
     INSERT OR IGNORE INTO budgets (id, space_id, name, limit_cents, period, starts_at, ends_at, is_active, created_at, updated_at)
     VALUES ('${DEFAULT_BUDGET_ID}', '${PERSONAL_SPACE_ID}', 'Monthly Budget', 2500000, 'monthly', NULL, NULL, 1, ${now}, ${now});
@@ -243,6 +243,8 @@ export const db = drizzle(expoDb);
 export type CreateSpaceInput = {
   name: string;
   type: SpaceType;
+  members?: string[];
+  budgetLimitCents?: number;
 };
 
 export type CreateBudgetInput = {
@@ -291,7 +293,7 @@ export type ExpenseFilterInput = {
   paymentStatus?: PaymentStatus | 'all';
   type?: ExpenseType | 'all';
   categoryIds?: string[];
-  groupIds?: string[];
+  spaceIds?: string[];
   dateFrom?: number;
   dateTo?: number;
 };
@@ -326,7 +328,7 @@ export function spacesQuery() {
 }
 
 export function groupsQuery() {
-  return db.select().from(spaces).where(and(eq(spaces.isArchived, false), inArray(spaces.type, ['household', 'trip', 'event']))).orderBy(asc(spaces.name));
+  return db.select().from(spaces).where(and(eq(spaces.isArchived, false), inArray(spaces.type, ['trip', 'home', 'couple', 'friends', 'event']))).orderBy(asc(spaces.name));
 }
 
 export function spaceMembersQuery(spaceId: string) {
@@ -399,6 +401,38 @@ export async function createSpace(input: CreateSpaceInput) {
     createdAt: now,
     updatedAt: now,
   });
+
+  if (input.members?.length) {
+    for (const memberName of input.members) {
+      const trimmed = memberName.trim();
+      if (!trimmed) {
+        continue;
+      }
+      await db.insert(spaceMembers).values({
+        id: uid('member'),
+        spaceId: id,
+        name: trimmed,
+        role: 'member',
+        isCurrentUser: false,
+        createdAt: now,
+      });
+    }
+  }
+
+  if (typeof input.budgetLimitCents === 'number' && input.budgetLimitCents > 0) {
+    await db.insert(budgets).values({
+      id: uid('budget'),
+      spaceId: id,
+      name: `${input.name.trim()} Budget`,
+      limitCents: input.budgetLimitCents,
+      period: 'monthly',
+      startsAt: null,
+      endsAt: null,
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
 
   return id;
 }
@@ -600,6 +634,18 @@ export async function getTotalSpentInSpace(spaceId: string) {
   return Number(rows[0]?.total ?? 0);
 }
 
+export async function getSpaceMemberCountMap() {
+  const rows = await db
+    .select({
+      spaceId: spaceMembers.spaceId,
+      count: sql<number>`count(*)`,
+    })
+    .from(spaceMembers)
+    .groupBy(spaceMembers.spaceId);
+
+  return new Map(rows.map((row) => [row.spaceId, Number(row.count) || 0]));
+}
+
 export async function getCategoryIdByName(name: string) {
   const rows = await db.select().from(categories).where(eq(categories.name, name)).limit(1);
   return rows[0]?.id ?? null;
@@ -614,7 +660,7 @@ export async function setPartnerName(name: string) {
 }
 
 export function householdMembersQuery() {
-  return db.select().from(spaceMembers).where(eq(spaceMembers.spaceId, HOUSEHOLD_SPACE_ID)).orderBy(asc(spaceMembers.createdAt));
+  return db.select().from(spaceMembers).where(eq(spaceMembers.spaceId, HOME_SPACE_ID)).orderBy(asc(spaceMembers.createdAt));
 }
 
 export type ExportPayload = {

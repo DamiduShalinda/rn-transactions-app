@@ -64,7 +64,7 @@ export function filterExpenses(
       return false;
     }
 
-    if (filters.groupIds?.length && !filters.groupIds.includes(expense.spaceId)) {
+    if (filters.spaceIds?.length && !filters.spaceIds.includes(expense.spaceId)) {
       return false;
     }
 

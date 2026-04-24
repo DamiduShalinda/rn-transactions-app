@@ -61,7 +61,7 @@ export function BottomSheet({ isVisible, onClose, snapPoints: providedSnapPoints
       ]}
       handleStyle={styles.handleContainer}
       bottomInset={0}
-      keyboardBehavior={Platform.OS === 'ios' ? 'interactive' : 'extend'}
+      keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
       android_keyboardInputMode="adjustResize">
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

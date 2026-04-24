@@ -1,7 +1,8 @@
-import { TextInput, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
+import { BottomSheetInput } from '@/components/ui/bottom-sheet-text-input';
 
 type AmountInputProps = {
   value: string;
@@ -14,8 +15,8 @@ export function AmountInput({ value, onChangeText, currencyCode, autoFocus }: Am
   const { colors } = useBudgetTheme();
 
   return (
-    <View style={[styles.wrap, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}> 
-      <TextInput
+    <View style={[styles.wrap, { backgroundColor: colors.surfaceRaised }]}>
+      <BottomSheetInput
         value={value}
         onChangeText={onChangeText}
         autoFocus={autoFocus}
@@ -25,6 +26,7 @@ export function AmountInput({ value, onChangeText, currencyCode, autoFocus }: Am
         style={[styles.input, { color: colors.textPrimary }]}
       />
       <ThemedText style={[styles.currency, { color: colors.textSecondary }]}>{currencyCode}</ThemedText>
+      <View style={[styles.underline, { backgroundColor: colors.border }]} />
     </View>
   );
 }
@@ -32,21 +34,29 @@ export function AmountInput({ value, onChangeText, currencyCode, autoFocus }: Am
 const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
-    borderRadius: 18,
-    borderWidth: 1,
+    borderRadius: 20,
     flexDirection: 'row',
     gap: 10,
     minHeight: 84,
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
+    position: 'relative',
   },
   input: {
     flex: 1,
-    fontSize: 42,
+    fontSize: 40,
     fontWeight: '700',
     letterSpacing: -0.8,
+    textAlign: 'center',
   },
   currency: {
     fontSize: 16,
     fontWeight: '700',
+  },
+  underline: {
+    bottom: 12,
+    height: 1,
+    left: 20,
+    position: 'absolute',
+    right: 20,
   },
 });

@@ -1,15 +1,17 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 
 import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { BottomSheetInput } from '@/components/ui/bottom-sheet-text-input';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { createBudget, spacesQuery } from '@/db';
+import { useSpacesStore } from '@/features/spaces/store';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import { parseCurrencyInput } from '@/lib/budget';
 
@@ -27,7 +29,9 @@ type AddBudgetSheetProps = {
 };
 
 export function AddBudgetSheet({ isVisible, onClose }: AddBudgetSheetProps) {
+  const [isSelectSpaceOpen, setIsSelectSpaceOpen] = useState(false);
   const { colors } = useBudgetTheme();
+  const { selectedSpaceId } = useSpacesStore();
   const { data: spaces = [] } = useLiveQuery(spacesQuery());
 
   const form = useForm<FormData>({
@@ -43,10 +47,24 @@ export function AddBudgetSheet({ isVisible, onClose }: AddBudgetSheetProps) {
     if (!isVisible) {
       return;
     }
-    if (!form.getValues('spaceId') && spaces[0]?.id) {
-      form.setValue('spaceId', spaces[0].id);
+
+    if (!form.getValues('spaceId')) {
+      form.setValue('spaceId', selectedSpaceId ?? spaces[0]?.id ?? '');
     }
-  }, [form, isVisible, spaces]);
+  }, [form, isVisible, selectedSpaceId, spaces]);
+
+  useEffect(() => {
+    if (!isVisible) {
+      setIsSelectSpaceOpen(false);
+    }
+  }, [isVisible]);
+
+  const selectedSpaceIdValue = form.watch('spaceId');
+
+  const selectedSpaceName = useMemo(
+    () => spaces.find((space) => space.id === selectedSpaceIdValue)?.name ?? 'Select space',
+    [selectedSpaceIdValue, spaces],
+  );
 
   async function submit(values: FormData) {
     const limitCents = parseCurrencyInput(values.limit);
@@ -56,87 +74,180 @@ export function AddBudgetSheet({ isVisible, onClose }: AddBudgetSheetProps) {
     }
 
     await createBudget({
-      name: values.name,
+      name: values.name.trim(),
       limitCents,
       spaceId: values.spaceId,
     });
 
-    form.reset({ name: '', limit: '', spaceId: spaces[0]?.id ?? '' });
+    form.reset({
+      name: '',
+      limit: '',
+      spaceId: selectedSpaceId ?? spaces[0]?.id ?? '',
+    });
     onClose();
   }
 
   return (
-    <BottomSheet isVisible={isVisible} onClose={onClose} snapPoints={['72%']}>
-      <View style={styles.container}>
-        <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Add Budget</ThemedText>
+    <>
+      <BottomSheet isVisible={isVisible} onClose={onClose} snapPoints={['78%']}>
+        <View style={styles.container}>
+          <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Add Budget</ThemedText>
 
-        <Controller
-          control={form.control}
-          name="name"
-          render={({ field: { value, onChange } }) => (
-            <TextInput
-              value={value}
-              onChangeText={onChange}
-              placeholder="Budget name"
-              placeholderTextColor={colors.textMuted}
-              style={[styles.input, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}
-            />
-          )}
-        />
+          <ThemedText style={[styles.inputLabel, { color: colors.textSecondary }]}>Budget name</ThemedText>
+          <Controller
+            control={form.control}
+            name="name"
+            render={({ field: { value, onChange } }) => (
+              <BottomSheetInput
+                value={value}
+                onChangeText={onChange}
+                placeholder="Budget name"
+                placeholderTextColor={colors.textMuted}
+                style={[styles.nameInput, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised }]}
+              />
+            )}
+          />
 
-        <Controller
-          control={form.control}
-          name="limit"
-          render={({ field: { value, onChange } }) => (
-            <TextInput
-              value={value}
-              onChangeText={onChange}
-              placeholder="Limit amount"
-              keyboardType="decimal-pad"
-              placeholderTextColor={colors.textMuted}
-              style={[styles.input, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}
-            />
-          )}
-        />
+          <ThemedText style={[styles.inputLabel, { color: colors.textSecondary }]}>Limit</ThemedText>
+          <Controller
+            control={form.control}
+            name="limit"
+            render={({ field: { value, onChange } }) => (
+              <BottomSheetInput
+                value={value}
+                onChangeText={onChange}
+                placeholder="Rs. 25,000"
+                keyboardType="decimal-pad"
+                placeholderTextColor={colors.textMuted}
+                style={[styles.limitInput, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised }]}
+              />
+            )}
+          />
+          {form.formState.errors.limit?.message ? (
+            <ThemedText style={[styles.errorText, { color: colors.textSecondary }]}>
+              {form.formState.errors.limit.message}
+            </ThemedText>
+          ) : null}
 
-        <Card>
-          <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Space</ThemedText>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.spaceRow}>
-            <Controller
-              control={form.control}
-              name="spaceId"
-              render={({ field: { value, onChange } }) => (
-                <>
-                  {spaces.map((space) => (
-                    <Button
+          <View style={styles.belongsSection}>
+            <ThemedText style={[styles.inputLabel, { color: colors.textSecondary }]}>Belongs to</ThemedText>
+            <Pressable onPress={() => setIsSelectSpaceOpen(true)} style={styles.belongsRow}>
+              <ThemedText style={[styles.belongsValue, { color: colors.textPrimary }]}>{selectedSpaceName}</ThemedText>
+              <MaterialIcons name="chevron-right" size={18} color={colors.textMuted} />
+            </Pressable>
+          </View>
+
+          <View style={[styles.footer, { borderTopColor: colors.border, backgroundColor: colors.surface }]}>
+            <Button label="Create Budget" onPress={form.handleSubmit(submit)} />
+          </View>
+        </View>
+      </BottomSheet>
+
+      <BottomSheet isVisible={isSelectSpaceOpen} onClose={() => setIsSelectSpaceOpen(false)} snapPoints={['45%']}>
+        <View style={styles.selectSpaceContainer}>
+          <ThemedText style={[styles.selectTitle, { color: colors.textPrimary }]}>Select Space</ThemedText>
+          <Controller
+            control={form.control}
+            name="spaceId"
+            render={({ field: { value, onChange } }) => (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.spaceList}>
+                {spaces.map((space) => {
+                  const isActive = value === space.id;
+                  return (
+                    <Pressable
                       key={space.id}
-                      label={space.name}
-                      onPress={() => onChange(space.id)}
-                      variant={value === space.id ? 'primary' : 'secondary'}
-                    />
-                  ))}
-                </>
-              )}
-            />
-          </ScrollView>
-        </Card>
-
-        <Button label="Create Budget" onPress={form.handleSubmit(submit)} />
-      </View>
-    </BottomSheet>
+                      onPress={() => {
+                        onChange(space.id);
+                        setIsSelectSpaceOpen(false);
+                      }}
+                      style={[styles.spaceRow, { backgroundColor: isActive ? colors.mint : colors.surfaceRaised }]}
+                    >
+                      <ThemedText style={[styles.spaceName, { color: colors.textPrimary }]}>{space.name}</ThemedText>
+                      {isActive ? <MaterialIcons name="check" size={18} color={colors.textPrimary} /> : null}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
+          />
+        </View>
+      </BottomSheet>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { gap: 12, paddingBottom: 16 },
-  title: { fontSize: 28, fontWeight: '700' },
-  input: {
+  container: {
+    gap: 12,
+    paddingBottom: 12,
+    paddingTop: 4,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: '700',
+  },
+  inputLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  nameInput: {
     borderRadius: 14,
-    borderWidth: 1,
     fontSize: 17,
     minHeight: 52,
     paddingHorizontal: 12,
   },
-  sectionTitle: { fontSize: 17, fontWeight: '700' },
-  spaceRow: { gap: 8 },
+  limitInput: {
+    borderRadius: 16,
+    fontSize: 28,
+    fontWeight: '700',
+    minHeight: 64,
+    paddingHorizontal: 14,
+  },
+  belongsSection: {
+    gap: 8,
+    marginTop: 8,
+  },
+  belongsRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    minHeight: 44,
+  },
+  belongsValue: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  errorText: {
+    fontSize: 13,
+    marginTop: -4,
+  },
+  footer: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginTop: 20,
+    paddingTop: 14,
+  },
+  selectSpaceContainer: {
+    gap: 10,
+    paddingBottom: 14,
+    paddingTop: 4,
+  },
+  selectTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+  },
+  spaceList: {
+    gap: 8,
+  },
+  spaceRow: {
+    alignItems: 'center',
+    borderRadius: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    paddingHorizontal: 12,
+  },
+  spaceName: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
 });

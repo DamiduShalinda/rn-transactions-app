@@ -1,29 +1,26 @@
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { CategoryManagerSheet } from '@/components/category-manager-sheet';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { CategoryIcon } from '@/components/ui/category-icon';
 import { DrawerMenuButton } from '@/components/ui/drawer-menu-button';
+import { ProgressBar } from '@/components/ui/progress-bar';
 import { DEFAULT_BUDGET_ID, expenseAllocationsQuery, expensesQuery, monthExpensesQuery, todayExpensesQuery } from '@/db';
 import { useAddExpenseStore } from '@/features/expenses/store';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import { useCurrencyFormatter } from '@/hooks/use-currency-formatter';
-import { useState } from 'react';
 
 export default function HomeScreen() {
-  const [categorySheetVisible, setCategorySheetVisible] = useState(false);
   const { colors } = useBudgetTheme();
   const { formatMoney } = useCurrencyFormatter();
   const openAddExpense = useAddExpenseStore((state) => state.open);
-  const rememberDefaults = useAddExpenseStore((state) => state.rememberDefaults);
 
   const { data: today = [] } = useLiveQuery(todayExpensesQuery());
   const { data: month = [] } = useLiveQuery(monthExpensesQuery());
   const { data: recent = [] } = useLiveQuery(expensesQuery(4));
+  const { data: allExpenses = [] } = useLiveQuery(expensesQuery());
   const { data: allocations = [] } = useLiveQuery(expenseAllocationsQuery());
 
   const todaySpent = today.reduce((sum, item) => sum + item.amountCents, 0);
@@ -37,16 +34,36 @@ export default function HomeScreen() {
 
   const monthlyLimit = 2500000;
   const monthlyRemaining = monthlyLimit - defaultBudgetSpent;
+  const usedRatio = monthlyLimit > 0 ? Math.min(1, Math.max(0, defaultBudgetSpent / monthlyLimit)) : 0;
+  const usedPercent = Math.round(usedRatio * 100);
 
-  const quickCategories = recent
-    .map((item) => ({
-      categoryId: item.categoryId,
-      categoryName: item.categoryName ?? 'Other',
-      categoryIcon: item.categoryIcon ?? 'circle-help',
-      categoryColor: item.categoryColor ?? '#7D858F',
-    }))
-    .filter((item, index, list) => list.findIndex((row) => row.categoryId === item.categoryId) === index)
-    .slice(0, 5);
+  const topSpendingToday = useMemo(() => {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const end = new Date();
+    end.setHours(23, 59, 59, 999);
+
+    const map = new Map<string, { categoryName: string; categoryIcon: string; categoryColor: string; total: number }>();
+    for (const expense of allExpenses) {
+      const spentAt = new Date(expense.spentAt).getTime();
+      if (spentAt < start.getTime() || spentAt > end.getTime()) {
+        continue;
+      }
+      const existing = map.get(expense.categoryId);
+      if (existing) {
+        existing.total += expense.amountCents;
+      } else {
+        map.set(expense.categoryId, {
+          categoryName: expense.categoryName ?? 'Other',
+          categoryIcon: expense.categoryIcon ?? 'circle-help',
+          categoryColor: expense.categoryColor ?? '#7D858F',
+          total: expense.amountCents,
+        });
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => b.total - a.total).slice(0, 3);
+  }, [allExpenses]);
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
@@ -54,65 +71,72 @@ export default function HomeScreen() {
         <View style={styles.headerRow}>
           <DrawerMenuButton />
           <View style={styles.headerCopy}>
-            <ThemedText style={[styles.eyebrow, { color: colors.textSecondary }]}>Daily money companion</ThemedText>
+            <ThemedText style={[styles.eyebrow, { color: colors.textSecondary }]}>Daily money overview</ThemedText>
             <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Home</ThemedText>
           </View>
         </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Card>
-          <ThemedText style={[styles.cardLabel, { color: colors.textSecondary }]}>Today spending</ThemedText>
+        <View style={[styles.summaryBlock, { backgroundColor: colors.surfaceRaised }]}>
+          <ThemedText style={[styles.cardLabel, { color: colors.textSecondary }]}>Today</ThemedText>
           <ThemedText style={[styles.heroAmount, { color: colors.textPrimary }]}>{formatMoney(todaySpent)}</ThemedText>
-        </Card>
 
-        <Card>
-          <ThemedText style={[styles.cardLabel, { color: colors.textSecondary }]}>Monthly budget remaining</ThemedText>
+          <View style={[styles.separator, { backgroundColor: colors.border }]} />
+
+          <ThemedText style={[styles.cardLabel, { color: colors.textSecondary }]}>Budget</ThemedText>
+          <ProgressBar value={usedRatio} tone={usedRatio >= 1 ? 'over' : usedRatio >= 0.8 ? 'near' : 'safe'} />
           <ThemedText style={[styles.cardAmount, { color: colors.textPrimary }]}>{formatMoney(monthlyRemaining)}</ThemedText>
-          <ThemedText style={[styles.meta, { color: colors.textSecondary }]}>From Monthly Budget</ThemedText>
-        </Card>
+          <ThemedText style={[styles.meta, { color: colors.textSecondary }]}>From Monthly Budget • {usedPercent}% used</ThemedText>
+        </View>
 
-        <Button label="Add Expense" onPress={openAddExpense} style={styles.bigCta} />
-        <Button label="Customize Categories" variant="secondary" onPress={() => setCategorySheetVisible(true)} />
+        <View style={[styles.separator, { backgroundColor: colors.border }]} />
 
-        <Card>
-          <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Quick categories</ThemedText>
-          <View style={styles.quickRow}>
-            {quickCategories.map((category) => (
-              <Pressable
-                key={category.categoryId}
-                onPress={() => {
-                  rememberDefaults({ categoryId: category.categoryId });
-                  openAddExpense();
-                }}
-                style={[styles.quickButton, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
-                <CategoryIcon icon={category.categoryIcon} color={category.categoryColor} />
-                <ThemedText style={[styles.quickLabel, { color: colors.textPrimary }]}>{category.categoryName}</ThemedText>
-              </Pressable>
+        <Pressable onPress={openAddExpense} style={[styles.ctaBlock, { backgroundColor: colors.accentStrong }]}>
+          <ThemedText style={[styles.ctaText, { color: colors.white }]}>+ Add Expense</ThemedText>
+        </Pressable>
+
+        <View style={[styles.separator, { backgroundColor: colors.border }]} />
+
+        <View style={styles.sectionWrap}>
+          <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Top spending</ThemedText>
+          <View style={styles.listWrap}>
+            {topSpendingToday.map((category) => (
+              <View key={`${category.categoryName}-${category.categoryIcon}`} style={styles.row}>
+                <View style={styles.rowLeft}>
+                  <CategoryIcon icon={category.categoryIcon} color={category.categoryColor} />
+                  <ThemedText style={[styles.rowTitle, { color: colors.textPrimary }]}>{category.categoryName}</ThemedText>
+                </View>
+                <ThemedText style={[styles.rowAmount, { color: colors.textPrimary }]}>{formatMoney(category.total)}</ThemedText>
+              </View>
             ))}
+            {topSpendingToday.length === 0 ? <ThemedText style={{ color: colors.textSecondary }}>No spending yet today.</ThemedText> : null}
           </View>
-        </Card>
+        </View>
 
-        <Card>
-          <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Recent transactions</ThemedText>
+        <View style={[styles.separator, { backgroundColor: colors.border }]} />
+
+        <View style={styles.sectionWrap}>
+          <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Recent</ThemedText>
           <View style={styles.listWrap}>
             {recent.slice(0, 4).map((item) => (
-              <View key={item.id} style={[styles.row, { borderBottomColor: colors.border }]}> 
+              <View key={item.id} style={[styles.transactionRow, { borderBottomColor: colors.border }]}>
+                <View style={styles.row}>
                 <View style={styles.rowLeft}>
                   <CategoryIcon icon={item.categoryIcon ?? 'circle-help'} color={item.categoryColor ?? '#7D858F'} />
                   <View>
                     <ThemedText style={[styles.rowTitle, { color: colors.textPrimary }]}>{item.title}</ThemedText>
-                    <ThemedText style={[styles.rowMeta, { color: colors.textSecondary }]}>{item.categoryName ?? 'Other'}</ThemedText>
+                    <ThemedText style={[styles.rowMeta, { color: colors.textSecondary }]}>Today • {item.categoryName ?? 'Other'}</ThemedText>
                   </View>
                 </View>
                 <ThemedText style={[styles.rowAmount, { color: colors.textPrimary }]}>{formatMoney(item.amountCents)}</ThemedText>
+                </View>
               </View>
             ))}
             {!recent.length ? <ThemedText style={{ color: colors.textSecondary }}>No transactions yet.</ThemedText> : null}
           </View>
-        </Card>
+        </View>
       </ScrollView>
-      <CategoryManagerSheet isVisible={categorySheetVisible} onClose={() => setCategorySheetVisible(false)} />
     </SafeAreaView>
   );
 }
@@ -140,13 +164,23 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   eyebrow: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '500',
   },
   title: {
-    fontSize: 36,
+    fontSize: 34,
     fontWeight: '700',
     letterSpacing: -0.6,
+  },
+  summaryBlock: {
+    borderRadius: 16,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    width: '100%',
   },
   cardLabel: {
     fontSize: 16,
@@ -166,40 +200,35 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
   },
-  bigCta: {
-    minHeight: 62,
+  ctaBlock: {
+    alignItems: 'center',
+    borderRadius: 16,
+    justifyContent: 'center',
+    minHeight: 66,
+    paddingHorizontal: 14,
   },
-  sectionTitle: {
+  ctaText: {
     fontSize: 20,
     fontWeight: '700',
   },
-  quickRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
+  sectionTitle: {
+    fontSize: 19,
+    fontWeight: '700',
   },
-  quickButton: {
-    alignItems: 'center',
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 6,
-    minWidth: '30%',
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-  },
-  quickLabel: {
-    fontSize: 14,
-    fontWeight: '600',
+  sectionWrap: {
+    gap: 8,
   },
   listWrap: {
-    gap: 8,
+    gap: 2,
+  },
+  transactionRow: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 8,
   },
   row: {
     alignItems: 'center',
-    borderBottomWidth: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingBottom: 8,
   },
   rowLeft: {
     alignItems: 'center',

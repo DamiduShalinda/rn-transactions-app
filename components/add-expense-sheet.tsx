@@ -1,16 +1,17 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 
 import { ThemedText } from '@/components/themed-text';
-import { CategoryManagerSheet } from '@/components/category-manager-sheet';
 import { AmountInput } from '@/components/ui/amount-input';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { BottomSheetInput } from '@/components/ui/bottom-sheet-text-input';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { CategoryIcon } from '@/components/ui/category-icon';
 import { FilterChip } from '@/components/ui/filter-chip';
 import {
@@ -19,9 +20,10 @@ import {
   createExpense,
   CURRENT_USER_MEMBER_ID,
   DEFAULT_BUDGET_ID,
-  groupsQuery,
-  householdMembersQuery,
+  HOME_SPACE_ID,
   PERSONAL_SPACE_ID,
+  spaceMembersQuery,
+  spacesQuery,
 } from '@/db';
 import { useAddExpenseStore } from '@/features/expenses/store';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
@@ -30,7 +32,7 @@ import { parseCurrencyInput } from '@/lib/budget';
 
 const addExpenseSchema = z.object({
   amount: z.string().min(1),
-  title: z.string().optional(),
+  note: z.string().optional(),
   categoryId: z.string().min(1),
   budgetId: z.string().optional(),
   paymentStatus: z.enum(['paid', 'unpaid']),
@@ -42,32 +44,40 @@ const addExpenseSchema = z.object({
 type AddExpenseFormValues = z.infer<typeof addExpenseSchema>;
 
 export function AddExpenseSheet() {
-  const [categoryManagerVisible, setCategoryManagerVisible] = useState(false);
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const [showNoteField, setShowNoteField] = useState(false);
+  const [showBudgetOptions, setShowBudgetOptions] = useState(false);
+  const [showIosDatePicker, setShowIosDatePicker] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(new Date());
+
   const { colors } = useBudgetTheme();
   const { currencyCode } = useCurrencyFormatter();
   const { isOpen, close, lastCategoryId, currentBudgetId, rememberDefaults } = useAddExpenseStore();
 
   const { data: categories = [] } = useLiveQuery(categoriesQuery());
   const { data: budgets = [] } = useLiveQuery(budgetsQuery());
-  const { data: groups = [] } = useLiveQuery(groupsQuery());
-  const { data: members = [] } = useLiveQuery(householdMembersQuery());
+  const { data: spaces = [] } = useLiveQuery(spacesQuery());
 
   const form = useForm<AddExpenseFormValues>({
     resolver: zodResolver(addExpenseSchema),
     defaultValues: {
       amount: '',
-      title: '',
+      note: '',
       categoryId: '',
       budgetId: '',
       paymentStatus: 'paid',
       expenseType: 'personal',
       splitStrategy: 'equal',
-      spaceId: groups[0]?.id,
+      spaceId: spaces.find((space) => space.type !== 'personal')?.id,
     },
   });
 
   const expenseType = form.watch('expenseType');
   const splitStrategy = form.watch('splitStrategy');
+  const budgetId = form.watch('budgetId');
+  const spaceId = form.watch('spaceId') ?? HOME_SPACE_ID;
+
+  const { data: selectedSpaceMembers = [] } = useLiveQuery(spaceMembersQuery(spaceId));
 
   useEffect(() => {
     if (!isOpen) {
@@ -77,15 +87,63 @@ export function AddExpenseSheet() {
     const fallbackCategoryId = categories[0]?.id ?? '';
     form.reset({
       amount: '',
-      title: '',
+      note: '',
       categoryId: lastCategoryId ?? fallbackCategoryId,
       budgetId: currentBudgetId ?? DEFAULT_BUDGET_ID,
       paymentStatus: 'paid',
       expenseType: 'personal',
       splitStrategy: 'equal',
-      spaceId: groups[0]?.id,
+      spaceId: spaces.find((space) => space.type !== 'personal')?.id,
     });
-  }, [categories, currentBudgetId, form, groups, isOpen, lastCategoryId]);
+    setSelectedDate(new Date());
+    setShowNoteField(false);
+    setShowBudgetOptions(false);
+    setShowIosDatePicker(false);
+    setShowMoreOptions(false);
+  }, [categories, currentBudgetId, form, isOpen, lastCategoryId, spaces]);
+
+  const selectedBudgetName = useMemo(
+    () => budgets.find((budget) => budget.id === budgetId)?.name ?? 'No Budget',
+    [budgetId, budgets],
+  );
+
+  const selectedDateLabel = useMemo(
+    () => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(selectedDate),
+    [selectedDate],
+  );
+
+  function applyDate(date: Date) {
+    setSelectedDate(date);
+  }
+
+  function openDatePicker() {
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value: selectedDate,
+        mode: 'date',
+        maximumDate: new Date(),
+        onChange: (event, date) => {
+          if (event.type === 'set' && date) {
+            applyDate(date);
+          }
+        },
+      });
+      return;
+    }
+
+    setShowIosDatePicker((prev) => !prev);
+  }
+
+  function onIosDateChange(event: DateTimePickerEvent, date?: Date) {
+    if (event.type === 'dismissed') {
+      setShowIosDatePicker(false);
+      return;
+    }
+
+    if (date) {
+      applyDate(date);
+    }
+  }
 
   async function onSubmit(values: AddExpenseFormValues) {
     const amountCents = parseCurrencyInput(values.amount);
@@ -95,15 +153,16 @@ export function AddExpenseSheet() {
     }
 
     const selectedCategory = categories.find((item) => item.id === values.categoryId);
-    const title = values.title?.trim() || selectedCategory?.name || 'Expense';
+    const note = values.note?.trim() ?? '';
+    const title = note || selectedCategory?.name || 'Expense';
 
     const targetSpaceId = values.expenseType === 'shared'
-      ? (values.spaceId ?? groups[0]?.id ?? PERSONAL_SPACE_ID)
+      ? (values.spaceId ?? spaces.find((space) => space.type !== 'personal')?.id ?? HOME_SPACE_ID)
       : PERSONAL_SPACE_ID;
 
     const shares = values.expenseType === 'shared'
       ? buildShares({
-          members,
+          members: selectedSpaceMembers,
           amountCents,
           strategy: values.splitStrategy,
         })
@@ -114,13 +173,14 @@ export function AddExpenseSheet() {
       amountCents,
       categoryId: values.categoryId,
       spaceId: targetSpaceId,
-      spentAt: Date.now(),
+      spentAt: selectedDate.getTime(),
       paymentStatus: values.paymentStatus,
       expenseType: values.expenseType,
       paidByMemberId: values.expenseType === 'shared' ? CURRENT_USER_MEMBER_ID : undefined,
       allocationBudgetIds: values.budgetId ? [values.budgetId] : [],
       splitStrategy: values.splitStrategy,
       shares,
+      notes: note || undefined,
     });
 
     rememberDefaults({
@@ -131,7 +191,7 @@ export function AddExpenseSheet() {
     close();
   }
 
-  const topCategories = useMemo(() => categories.slice(0, 6), [categories]);
+  const topCategories = useMemo(() => categories.slice(0, 8), [categories]);
 
   return (
     <BottomSheet isVisible={isOpen} onClose={close} snapPoints={['92%']}>
@@ -146,25 +206,8 @@ export function AddExpenseSheet() {
           )}
         />
 
-        <Controller
-          control={form.control}
-          name="title"
-          render={({ field: { onChange, value } }) => (
-            <TextInput
-              value={value}
-              onChangeText={onChange}
-              placeholder="Note (optional)"
-              placeholderTextColor={colors.textMuted}
-              style={[styles.textInput, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}
-            />
-          )}
-        />
-
-        <Card>
-          <View style={styles.sectionHeader}>
-            <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Category</ThemedText>
-            <Button label="New Category" variant="ghost" onPress={() => setCategoryManagerVisible(true)} />
-          </View>
+        <View style={styles.section}>
+          <ThemedText style={[styles.sectionLabel, { color: colors.textSecondary }]}>Category</ThemedText>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
             <Controller
               control={form.control}
@@ -173,15 +216,13 @@ export function AddExpenseSheet() {
                 <>
                   {topCategories.map((category) => {
                     const isSelected = category.id === value;
-
                     return (
                       <Pressable
                         key={category.id}
                         onPress={() => onChange(category.id)}
                         style={[
-                          styles.categoryButton,
+                          styles.categoryPill,
                           {
-                            borderColor: isSelected ? colors.accentStrong : colors.border,
                             backgroundColor: isSelected ? colors.mint : colors.surfaceRaised,
                           },
                         ]}>
@@ -194,97 +235,153 @@ export function AddExpenseSheet() {
               )}
             />
           </ScrollView>
-        </Card>
+        </View>
 
-        <Card>
-          <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Options</ThemedText>
-          <View style={styles.rowWrap}>
-            <Controller
-              control={form.control}
-              name="paymentStatus"
-              render={({ field: { onChange, value } }) => (
-                <>
-                  <FilterChip label="Paid" selected={value === 'paid'} onPress={() => onChange('paid')} />
-                  <FilterChip label="Not Paid" selected={value === 'unpaid'} onPress={() => onChange('unpaid')} />
-                </>
-              )}
-            />
-          </View>
-
-          <View style={styles.rowWrap}>
-            <Controller
-              control={form.control}
-              name="expenseType"
-              render={({ field: { onChange, value } }) => (
-                <>
-                  <FilterChip label="Personal" selected={value === 'personal'} onPress={() => onChange('personal')} />
-                  <FilterChip label="Shared" selected={value === 'shared'} onPress={() => onChange('shared')} />
-                </>
-              )}
-            />
-          </View>
-
+        {showNoteField ? (
           <Controller
             control={form.control}
-            name="budgetId"
+            name="note"
             render={({ field: { onChange, value } }) => (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rowWrap}>
-                <FilterChip label="No Budget" selected={!value} onPress={() => onChange('')} />
-                {budgets.map((budget) => (
-                  <FilterChip
-                    key={budget.id}
-                    label={budget.name}
-                    selected={budget.id === value}
-                    onPress={() => onChange(budget.id)}
-                  />
-                ))}
-              </ScrollView>
+              <BottomSheetInput
+                value={value}
+                onChangeText={onChange}
+                placeholder="Add note"
+                placeholderTextColor={colors.textMuted}
+                style={[styles.noteInput, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised }]}
+              />
             )}
           />
+        ) : (
+          <Pressable onPress={() => setShowNoteField(true)}>
+            <ThemedText style={[styles.addNote, { color: colors.textSecondary }]}>+ Add note</ThemedText>
+          </Pressable>
+        )}
 
-          {expenseType === 'shared' ? (
-            <>
-              <ThemedText style={[styles.sectionMeta, { color: colors.textSecondary }]}>Split options</ThemedText>
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+        <Pressable onPress={() => setShowMoreOptions((prev) => !prev)} style={styles.moreRow}>
+          <ThemedText style={[styles.moreText, { color: colors.textPrimary }]}>More options</ThemedText>
+          <MaterialIcons name={showMoreOptions ? 'expand-less' : 'chevron-right'} size={20} color={colors.textMuted} />
+        </Pressable>
+
+        {showMoreOptions ? (
+          <View style={styles.moreContainer}>
+            <View style={styles.section}>
+              <ThemedText style={[styles.sectionLabel, { color: colors.textSecondary }]}>Paid status</ThemedText>
               <Controller
                 control={form.control}
-                name="splitStrategy"
+                name="paymentStatus"
                 render={({ field: { onChange, value } }) => (
-                  <View style={styles.rowWrap}>
-                    <FilterChip label="Equal" selected={value === 'equal'} onPress={() => onChange('equal')} />
-                    <FilterChip label="Exact" selected={value === 'exact'} onPress={() => onChange('exact')} />
-                    <FilterChip label="%" selected={value === 'percentage'} onPress={() => onChange('percentage')} />
-                    <FilterChip label="Shares" selected={value === 'shares'} onPress={() => onChange('shares')} />
+                  <View style={styles.rowChips}>
+                    <FilterChip label="Paid" selected={value === 'paid'} onPress={() => onChange('paid')} />
+                    <FilterChip label="Not Paid" selected={value === 'unpaid'} onPress={() => onChange('unpaid')} />
                   </View>
                 )}
               />
+            </View>
 
-              {splitStrategy !== 'equal' ? (
-                <ThemedText style={[styles.sectionMeta, { color: colors.textMuted }]}>Advanced split strategy will be applied with equal fallback.</ThemedText>
-              ) : null}
-
+            <View style={styles.section}>
+              <ThemedText style={[styles.sectionLabel, { color: colors.textSecondary }]}>Type</ThemedText>
               <Controller
                 control={form.control}
-                name="spaceId"
+                name="expenseType"
                 render={({ field: { onChange, value } }) => (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rowWrap}>
-                    {groups.map((group) => (
-                      <FilterChip
-                        key={group.id}
-                        label={group.name}
-                        selected={group.id === value}
-                        onPress={() => onChange(group.id)}
-                      />
-                    ))}
-                  </ScrollView>
+                  <View style={styles.rowChips}>
+                    <FilterChip label="Personal" selected={value === 'personal'} onPress={() => onChange('personal')} />
+                    <FilterChip label="Shared" selected={value === 'shared'} onPress={() => onChange('shared')} />
+                  </View>
                 )}
               />
-            </>
-          ) : null}
-        </Card>
+            </View>
+
+            <View style={styles.section}>
+              <ThemedText style={[styles.sectionLabel, { color: colors.textSecondary }]}>Budget</ThemedText>
+              <Pressable onPress={() => setShowBudgetOptions((prev) => !prev)} style={styles.optionRow}>
+                <ThemedText style={[styles.optionValue, { color: colors.textPrimary }]}>Budget: {selectedBudgetName}</ThemedText>
+                <MaterialIcons name="chevron-right" size={18} color={colors.textMuted} />
+              </Pressable>
+
+              {showBudgetOptions ? (
+                <Controller
+                  control={form.control}
+                  name="budgetId"
+                  render={({ field: { onChange, value } }) => (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rowChips}>
+                      <FilterChip label="No Budget" selected={!value} onPress={() => onChange('')} />
+                      {budgets.map((budget) => (
+                        <FilterChip
+                          key={budget.id}
+                          label={budget.name}
+                          selected={budget.id === value}
+                          onPress={() => onChange(budget.id)}
+                        />
+                      ))}
+                    </ScrollView>
+                  )}
+                />
+              ) : null}
+            </View>
+
+            <View style={styles.section}>
+              <ThemedText style={[styles.sectionLabel, { color: colors.textSecondary }]}>Date</ThemedText>
+              <Pressable onPress={openDatePicker} style={styles.optionRow}>
+                <ThemedText style={[styles.optionValue, { color: colors.textPrimary }]}>{selectedDateLabel}</ThemedText>
+                <MaterialIcons name="chevron-right" size={18} color={colors.textMuted} />
+              </Pressable>
+              {Platform.OS === 'ios' && showIosDatePicker ? (
+                <DateTimePicker
+                  value={selectedDate}
+                  mode="date"
+                  display="inline"
+                  maximumDate={new Date()}
+                  onChange={onIosDateChange}
+                />
+              ) : null}
+            </View>
+
+            {expenseType === 'shared' ? (
+              <View style={styles.section}>
+                <ThemedText style={[styles.sectionLabel, { color: colors.textSecondary }]}>Shared with others</ThemedText>
+                <Controller
+                  control={form.control}
+                  name="spaceId"
+                  render={({ field: { onChange, value } }) => (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rowChips}>
+                      {spaces.filter((space) => space.type !== 'personal').map((space) => (
+                        <FilterChip
+                          key={space.id}
+                          label={space.name}
+                          selected={space.id === value}
+                          onPress={() => onChange(space.id)}
+                        />
+                      ))}
+                    </ScrollView>
+                  )}
+                />
+                <Controller
+                  control={form.control}
+                  name="splitStrategy"
+                  render={({ field: { onChange, value } }) => (
+                    <View style={styles.rowChips}>
+                      <FilterChip label="Equal" selected={value === 'equal'} onPress={() => onChange('equal')} />
+                      <FilterChip label="Exact" selected={value === 'exact'} onPress={() => onChange('exact')} />
+                      <FilterChip label="%" selected={value === 'percentage'} onPress={() => onChange('percentage')} />
+                      <FilterChip label="Shares" selected={value === 'shares'} onPress={() => onChange('shares')} />
+                    </View>
+                  )}
+                />
+                {splitStrategy !== 'equal' ? (
+                  <ThemedText style={[styles.hintText, { color: colors.textSecondary }]}>Advanced split uses equal fallback if shares are missing.</ThemedText>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
         <Button label="Save Expense" onPress={form.handleSubmit(onSubmit)} style={styles.saveButton} />
       </View>
-      <CategoryManagerSheet isVisible={categoryManagerVisible} onClose={() => setCategoryManagerVisible(false)} />
     </BottomSheet>
   );
 }
@@ -315,7 +412,7 @@ function buildShares({
 
 const styles = StyleSheet.create({
   container: {
-    gap: 14,
+    gap: 16,
     paddingBottom: 18,
     paddingTop: 4,
   },
@@ -324,48 +421,75 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: -0.4,
   },
-  textInput: {
-    borderRadius: 16,
-    borderWidth: 1,
-    fontSize: 17,
-    minHeight: 52,
-    paddingHorizontal: 14,
+  section: {
+    gap: 8,
   },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  sectionHeader: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  sectionMeta: {
+  sectionLabel: {
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   categoryRow: {
     gap: 10,
   },
-  categoryButton: {
+  categoryPill: {
     alignItems: 'center',
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 7,
-    minWidth: 88,
+    borderRadius: 16,
+    flexDirection: 'row',
+    gap: 8,
+    minHeight: 44,
     paddingHorizontal: 10,
-    paddingVertical: 10,
   },
   categoryLabel: {
     fontSize: 14,
     fontWeight: '600',
   },
-  rowWrap: {
+  noteInput: {
+    borderRadius: 12,
+    fontSize: 16,
+    minHeight: 46,
+    paddingHorizontal: 12,
+  },
+  addNote: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+  },
+  moreRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    minHeight: 44,
+  },
+  moreText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  saveButton: {
+    minHeight: 56,
+  },
+  moreContainer: {
+    gap: 14,
+    paddingTop: 4,
+  },
+  rowChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-  saveButton: {
-    minHeight: 58,
+  optionRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    minHeight: 42,
+  },
+  optionValue: {
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  hintText: {
+    fontSize: 13,
+    fontWeight: '500',
   },
 });

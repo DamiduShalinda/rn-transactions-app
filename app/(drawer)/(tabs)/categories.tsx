@@ -4,12 +4,13 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
 import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { BottomSheetInput } from '@/components/ui/bottom-sheet-text-input';
 import { Button } from '@/components/ui/button';
 import { availableCategoryIcons, CategoryIcon } from '@/components/ui/category-icon';
 import { DrawerMenuButton } from '@/components/ui/drawer-menu-button';
@@ -166,7 +167,7 @@ export default function CategoriesScreen() {
             control={form.control}
             name="name"
             render={({ field: { value, onChange } }) => (
-              <TextInput
+              <BottomSheetInput
                 value={value}
                 onChangeText={onChange}
                 placeholder="Category name"

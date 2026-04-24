@@ -14,7 +14,7 @@ const defaultFilters: ExpenseFilterInput = {
   type: 'all',
   budgetIds: [],
   categoryIds: [],
-  groupIds: [],
+  spaceIds: [],
 };
 
 export const useActivityFilterStore = create<ActivityState>((set) => ({

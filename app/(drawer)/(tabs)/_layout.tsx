@@ -48,9 +48,9 @@ export default function TabLayout() {
           }}
         />
         <Tabs.Screen
-          name="groups"
+          name="spaces"
           options={{
-            title: 'Groups',
+            title: 'Spaces',
             tabBarIcon: ({ color }) => <MaterialIcons name="groups" size={22} color={color} />,
           }}
         />

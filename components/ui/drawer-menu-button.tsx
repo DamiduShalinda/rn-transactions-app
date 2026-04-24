@@ -11,7 +11,7 @@ export function DrawerMenuButton() {
   return (
     <Pressable
       onPress={() => navigation.dispatch(DrawerActions.toggleDrawer())}
-      style={[styles.button, { backgroundColor: colors.surface, borderColor: colors.border }]}
+      style={styles.button}
       accessibilityRole="button"
       accessibilityLabel="Open menu">
       <MaterialIcons name="menu" size={22} color={colors.textPrimary} />
@@ -22,8 +22,7 @@ export function DrawerMenuButton() {
 const styles = StyleSheet.create({
   button: {
     alignItems: 'center',
-    borderRadius: 14,
-    borderWidth: 1,
+    borderRadius: 999,
     height: 46,
     justifyContent: 'center',
     width: 46,

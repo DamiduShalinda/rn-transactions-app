@@ -5,7 +5,7 @@ export const textScaleValues = ['smaller', 'small', 'medium', 'large', 'larger']
 export const currencyCodeValues = ['LKR', 'USD', 'EUR', 'GBP', 'INR'] as const;
 export const themeModeValues = ['system', 'light', 'dark'] as const;
 
-export const spaceTypeValues = ['personal', 'household', 'trip', 'event'] as const;
+export const spaceTypeValues = ['personal', 'trip', 'home', 'couple', 'friends', 'event'] as const;
 export const memberRoleValues = ['owner', 'member'] as const;
 export const expenseTypeValues = ['personal', 'shared'] as const;
 export const paymentStatusValues = ['paid', 'unpaid'] as const;

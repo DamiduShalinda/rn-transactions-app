@@ -1,11 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMemo } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { z } from 'zod';
 
 import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { BottomSheetInput } from '@/components/ui/bottom-sheet-text-input';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { availableCategoryIcons, CategoryIcon } from '@/components/ui/category-icon';
@@ -59,7 +60,7 @@ export function CategoryManagerSheet({ isVisible, onClose }: CategoryManagerShee
           control={form.control}
           name="name"
           render={({ field: { value, onChange } }) => (
-            <TextInput
+            <BottomSheetInput
               value={value}
               onChangeText={onChange}
               placeholder="Category name"

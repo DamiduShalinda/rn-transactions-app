@@ -43,7 +43,7 @@ function AppDrawerContent(props: DrawerContentComponentProps) {
   const router = useRouter();
   const pathname = usePathname();
 
-  const isHome = pathname === '/' || pathname.startsWith('/activity') || pathname.startsWith('/groups') || pathname.startsWith('/budgets');
+  const isHome = pathname === '/' || pathname.startsWith('/activity') || pathname.startsWith('/spaces') || pathname.startsWith('/budgets');
   const isSettings = pathname.startsWith('/settings');
   const isCategories = pathname.startsWith('/categories');
 
