@@ -12,7 +12,7 @@ import { appPreferencesQuery } from '@/db';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export const unstable_settings = {
-  anchor: '(tabs)',
+  anchor: '(drawer)',
 };
 
 export default function RootLayout() {
@@ -54,39 +54,11 @@ export default function RootLayout() {
         <BottomSheetModalProvider>
           <ThemeProvider value={theme}>
             <Stack>
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-              <Stack.Screen
-                name="add-transaction"
-                options={{
-                  animation: 'slide_from_right',
-                  headerShown: false,
-                  presentation: 'card',
-                }}
-              />
-              <Stack.Screen
-                name="transactions/[id]"
-                options={{
-                  animation: 'slide_from_right',
-                  headerShown: false,
-                  presentation: 'card',
-                }}
-              />
-              <Stack.Screen
-                name="balances"
-                options={{
-                  animation: 'slide_from_right',
-                  headerShown: false,
-                  presentation: 'card',
-                }}
-              />
-              <Stack.Screen
-                name="settings-people"
-                options={{
-                  animation: 'slide_from_right',
-                  headerShown: false,
-                  presentation: 'card',
-                }}
-              />
+              <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
+              <Stack.Screen name="settings-currency" options={{ headerShown: false, presentation: 'card' }} />
+              <Stack.Screen name="settings-text-size" options={{ headerShown: false, presentation: 'card' }} />
+              <Stack.Screen name="settings-people" options={{ headerShown: false, presentation: 'card' }} />
+              <Stack.Screen name="library-backups" options={{ headerShown: false, presentation: 'card' }} />
               <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
             </Stack>
             <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />

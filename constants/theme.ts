@@ -1,8 +1,3 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
- */
-
 import { Platform } from 'react-native';
 
 import { themeTokens } from '@/constants/budget';
@@ -14,7 +9,7 @@ export const Colors = {
     background: themeTokens.light.background,
     tint: themeTokens.light.accent,
     icon: themeTokens.light.textSecondary,
-    tabIconDefault: '#9CA3AF',
+    tabIconDefault: '#7A8B7E',
     tabIconSelected: themeTokens.light.accent,
   },
   dark: {
@@ -22,20 +17,16 @@ export const Colors = {
     background: themeTokens.dark.background,
     tint: themeTokens.dark.accent,
     icon: themeTokens.dark.textSecondary,
-    tabIconDefault: '#6B7280',
+    tabIconDefault: '#7B8D80',
     tabIconSelected: themeTokens.dark.accent,
   },
 };
 
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
     sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
     mono: 'ui-monospace',
   },
   default: {
@@ -45,10 +36,10 @@ export const Fonts = Platform.select({
     mono: 'monospace',
   },
   web: {
-    sans: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+    sans: "'Avenir Next', 'Segoe UI', sans-serif",
     serif: "Georgia, 'Times New Roman', serif",
-    rounded: "'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif",
-    mono: "SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
+    rounded: "'Avenir Next', 'SF Pro Rounded', sans-serif",
+    mono: "SFMono-Regular, Menlo, Monaco, Consolas, monospace",
   },
 });
 
@@ -75,11 +66,11 @@ export const themeModeLabels: Record<ThemeMode, string> = {
 };
 
 const textScaleFactors: Record<TextScale, number> = {
-  smaller: 0.5,
-  small: 0.75,
-  medium: 0.85,
+  smaller: 0.88,
+  small: 0.95,
+  medium: 1,
   large: 1.1,
-  larger: 1.25,
+  larger: 1.2,
 };
 
 export function scaleValue(value: number | undefined, textScale: TextScale) {

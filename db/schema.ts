@@ -4,84 +4,24 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 export const textScaleValues = ['smaller', 'small', 'medium', 'large', 'larger'] as const;
 export const currencyCodeValues = ['LKR', 'USD', 'EUR', 'GBP', 'INR'] as const;
 export const themeModeValues = ['system', 'light', 'dark'] as const;
-export const transactionScopeValues = ['mine', 'hers', 'shared'] as const;
-export const settlementStatusValues = ['none', 'open', 'partial', 'settled'] as const;
-export const personKindValues = ['self', 'partner'] as const;
-export const shareModeValues = ['equal', 'custom'] as const;
+
+export const spaceTypeValues = ['personal', 'household', 'trip', 'event'] as const;
+export const memberRoleValues = ['owner', 'member'] as const;
+export const expenseTypeValues = ['personal', 'shared'] as const;
+export const paymentStatusValues = ['paid', 'unpaid'] as const;
+export const splitStrategyValues = ['equal', 'exact', 'percentage', 'shares'] as const;
+export const budgetStatusValues = ['safe', 'near_limit', 'over_budget'] as const;
 
 export type TextScale = (typeof textScaleValues)[number];
 export type CurrencyCode = (typeof currencyCodeValues)[number];
 export type ThemeMode = (typeof themeModeValues)[number];
-export type TransactionScope = (typeof transactionScopeValues)[number];
-export type SettlementStatus = (typeof settlementStatusValues)[number];
-export type PersonKind = (typeof personKindValues)[number];
-export type ShareMode = (typeof shareModeValues)[number];
-export type TransactionType = 'expense' | 'loan';
-export type PaymentStatus = 'paid' | 'unpaid';
 
-export const people = sqliteTable('people', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  kind: text('kind', { enum: personKindValues }).notNull(),
-  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
-});
-
-export const transactions = sqliteTable('transactions', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  title: text('title').notNull(),
-  amountCents: integer('amount_cents').notNull(),
-  type: text('type', { enum: ['expense', 'loan'] }).notNull().default('expense'),
-  paymentStatus: text('payment_status', { enum: ['paid', 'unpaid'] }).notNull().default('paid'),
-  category: text('category').notNull(),
-  spentAt: integer('spent_at', { mode: 'timestamp_ms' })
-    .notNull()
-    .default(sql`(unixepoch() * 1000)`),
-  scope: text('scope', { enum: transactionScopeValues }).notNull().default('mine'),
-  ownerPersonId: text('owner_person_id'),
-  createdByPersonId: text('created_by_person_id'),
-  recordedForPersonId: text('recorded_for_person_id'),
-  settlementStatus: text('settlement_status', { enum: settlementStatusValues }).notNull().default('none'),
-  parentTransactionId: integer('parent_transaction_id'),
-  notes: text('notes'),
-  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }),
-});
-
-export const loanRepayments = sqliteTable('loan_repayments', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  transactionId: integer('transaction_id').notNull(),
-  payerPersonId: text('payer_person_id').notNull(),
-  receiverPersonId: text('receiver_person_id'),
-  amountCents: integer('amount_cents').notNull(),
-  paidAt: integer('paid_at', { mode: 'timestamp_ms' }).notNull(),
-  createdByPersonId: text('created_by_person_id').notNull(),
-  note: text('note'),
-});
-
-export const transactionContributions = sqliteTable('transaction_contributions', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  transactionId: integer('transaction_id').notNull(),
-  personId: text('person_id').notNull(),
-  amountCents: integer('amount_cents').notNull(),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
-});
-
-export const transactionShares = sqliteTable('transaction_shares', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  transactionId: integer('transaction_id').notNull(),
-  personId: text('person_id').notNull(),
-  amountCents: integer('amount_cents').notNull(),
-  shareMode: text('share_mode', { enum: shareModeValues }).notNull().default('custom'),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
-});
-
-export const budgetSettings = sqliteTable('budget_settings', {
-  id: integer('id').primaryKey(),
-  monthlyBudgetCents: integer('monthly_budget_cents').notNull(),
-  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
-    .notNull()
-    .default(sql`(unixepoch() * 1000)`),
-});
+export type SpaceType = (typeof spaceTypeValues)[number];
+export type MemberRole = (typeof memberRoleValues)[number];
+export type ExpenseType = (typeof expenseTypeValues)[number];
+export type PaymentStatus = (typeof paymentStatusValues)[number];
+export type SplitStrategy = (typeof splitStrategyValues)[number];
+export type BudgetStatus = (typeof budgetStatusValues)[number];
 
 export const appPreferences = sqliteTable('app_preferences', {
   id: integer('id').primaryKey(),
@@ -93,27 +33,133 @@ export const appPreferences = sqliteTable('app_preferences', {
     .default(sql`(unixepoch() * 1000)`),
 });
 
-export const customCategories = sqliteTable('custom_categories', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  name: text('name').notNull().unique(),
+export const spaces = sqliteTable('spaces', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  type: text('type', { enum: spaceTypeValues }).notNull(),
+  isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+});
+
+export const spaceMembers = sqliteTable('space_members', {
+  id: text('id').primaryKey(),
+  spaceId: text('space_id').notNull(),
+  name: text('name').notNull(),
+  role: text('role', { enum: memberRoleValues }).notNull().default('member'),
+  isCurrentUser: integer('is_current_user', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
     .notNull()
     .default(sql`(unixepoch() * 1000)`),
 });
 
-export type Person = typeof people.$inferSelect;
-export type NewPerson = typeof people.$inferInsert;
-export type Transaction = typeof transactions.$inferSelect;
-export type NewTransaction = typeof transactions.$inferInsert;
-export type LoanRepayment = typeof loanRepayments.$inferSelect;
-export type NewLoanRepayment = typeof loanRepayments.$inferInsert;
-export type TransactionContribution = typeof transactionContributions.$inferSelect;
-export type NewTransactionContribution = typeof transactionContributions.$inferInsert;
-export type TransactionShare = typeof transactionShares.$inferSelect;
-export type NewTransactionShare = typeof transactionShares.$inferInsert;
-export type BudgetSettings = typeof budgetSettings.$inferSelect;
-export type NewBudgetSettings = typeof budgetSettings.$inferInsert;
+export const categories = sqliteTable('categories', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  icon: text('icon').notNull(),
+  color: text('color').notNull(),
+  isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(true),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+});
+
+export const budgets = sqliteTable('budgets', {
+  id: text('id').primaryKey(),
+  spaceId: text('space_id').notNull(),
+  name: text('name').notNull(),
+  limitCents: integer('limit_cents').notNull(),
+  period: text('period').notNull().default('monthly'),
+  startsAt: integer('starts_at', { mode: 'timestamp_ms' }),
+  endsAt: integer('ends_at', { mode: 'timestamp_ms' }),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+});
+
+export const expenses = sqliteTable('expenses', {
+  id: text('id').primaryKey(),
+  spaceId: text('space_id').notNull(),
+  categoryId: text('category_id').notNull(),
+  title: text('title').notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  spentAt: integer('spent_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+  expenseType: text('expense_type', { enum: expenseTypeValues }).notNull().default('personal'),
+  paymentStatus: text('payment_status', { enum: paymentStatusValues }).notNull().default('paid'),
+  paidByMemberId: text('paid_by_member_id'),
+  notes: text('notes'),
+  merchant: text('merchant'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+});
+
+export const expenseShares = sqliteTable('expense_shares', {
+  id: text('id').primaryKey(),
+  expenseId: text('expense_id').notNull(),
+  memberId: text('member_id').notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  percentage: integer('percentage'),
+  shares: integer('shares'),
+  strategy: text('strategy', { enum: splitStrategyValues }).notNull().default('equal'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+});
+
+export const expenseAllocations = sqliteTable('expense_allocations', {
+  id: text('id').primaryKey(),
+  expenseId: text('expense_id').notNull(),
+  budgetId: text('budget_id').notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+});
+
+export const settlements = sqliteTable('settlements', {
+  id: text('id').primaryKey(),
+  spaceId: text('space_id').notNull(),
+  fromMemberId: text('from_member_id').notNull(),
+  toMemberId: text('to_member_id').notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  note: text('note'),
+  settledAt: integer('settled_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+});
+
+export const attachments = sqliteTable('attachments', {
+  id: text('id').primaryKey(),
+  expenseId: text('expense_id').notNull(),
+  uri: text('uri').notNull(),
+  mimeType: text('mime_type'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+});
+
 export type AppPreferences = typeof appPreferences.$inferSelect;
-export type NewAppPreferences = typeof appPreferences.$inferInsert;
-export type CustomCategory = typeof customCategories.$inferSelect;
-export type NewCustomCategory = typeof customCategories.$inferInsert;
+
+export type Space = typeof spaces.$inferSelect;
+export type SpaceMember = typeof spaceMembers.$inferSelect;
+export type Budget = typeof budgets.$inferSelect;
+export type Category = typeof categories.$inferSelect;
+export type Expense = typeof expenses.$inferSelect;
+export type ExpenseShare = typeof expenseShares.$inferSelect;
+export type ExpenseAllocation = typeof expenseAllocations.$inferSelect;
+export type Settlement = typeof settlements.$inferSelect;
+export type Attachment = typeof attachments.$inferSelect;
