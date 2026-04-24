@@ -5,10 +5,11 @@ import { Stack, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useState } from 'react';
 import type { ComponentProps } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { exportBudgetData, importBudgetData, resetBudgetData } from '@/db';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import { createTemplatePayload, pickJsonFile, readPickedJson, shareJsonFile } from '@/lib/backup';
@@ -27,6 +28,7 @@ WebBrowser.maybeCompleteAuthSession();
 export default function BackupsScreen() {
   const router = useRouter();
   const { colors } = useBudgetTheme();
+  const isIOS = Platform.OS === 'ios';
   const googleConfig = useMemo(() => getGoogleDriveConfig(), []);
   const [request, response, promptAsync] = Google.useAuthRequest({
     iosClientId: googleConfig.iosClientId,
@@ -86,7 +88,9 @@ export default function BackupsScreen() {
         showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={[styles.backButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <MaterialIcons name="west" size={20} color={colors.textPrimary} />
+            {isIOS
+              ? <IconSymbol name="arrow.left" size={16} color={colors.textPrimary} />
+              : <MaterialIcons name="west" size={20} color={colors.textPrimary} />}
           </Pressable>
           <View style={styles.headerCopy}>
             <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Backups</ThemedText>
@@ -261,7 +265,9 @@ export default function BackupsScreen() {
             }}
           />
           <View style={[styles.dialogCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <MaterialIcons name="warning-amber" size={24} color={colors.danger} />
+            {isIOS
+              ? <IconSymbol name="exclamationmark.triangle.fill" size={22} color={colors.danger} />
+              : <MaterialIcons name="warning-amber" size={24} color={colors.danger} />}
             <ThemedText style={[styles.dialogTitle, { color: colors.textPrimary }]}>Reset all data?</ThemedText>
             <ThemedText style={{ color: colors.textSecondary }}>This permanently removes your budget records and app preferences.</ThemedText>
             <View style={styles.dialogActions}>
@@ -309,7 +315,17 @@ function ActionRow({
   subtitle: string;
   withDivider?: boolean;
 }) {
+  const isIOS = Platform.OS === 'ios';
   const iconColor = danger ? colors.danger : colors.textMuted;
+  const iosName =
+    icon === 'ios-share' ? 'square.and.arrow.up.fill'
+      : icon === 'file-upload' ? 'arrow.down.document.fill'
+      : icon === 'download' ? 'arrow.down.document.fill'
+      : icon === 'login' ? 'person.crop.circle.badge.checkmark'
+      : icon === 'cloud-upload' ? 'icloud.and.arrow.up.fill'
+      : icon === 'cloud-download' ? 'icloud.and.arrow.down.fill'
+      : icon === 'delete-forever' ? 'trash.fill'
+      : null;
 
   return (
     <Pressable
@@ -321,13 +337,17 @@ function ActionRow({
         disabled && styles.disabled,
       ]}>
       <View style={styles.actionLeft}>
-        <MaterialIcons name={icon} size={18} color={iconColor} />
+        {isIOS && iosName
+          ? <IconSymbol name={iosName} size={16} color={iconColor} />
+          : <MaterialIcons name={icon} size={18} color={iconColor} />}
         <View style={styles.actionCopy}>
           <ThemedText style={[styles.actionTitle, { color: colors.textPrimary }]}>{label}</ThemedText>
           <ThemedText style={[styles.actionSubtitle, { color: colors.textSecondary }]}>{subtitle}</ThemedText>
         </View>
       </View>
-      <MaterialIcons name="chevron-right" size={18} color={colors.textMuted} />
+      {isIOS
+        ? <IconSymbol name="chevron.right" size={14} color={colors.textMuted} />
+        : <MaterialIcons name="chevron-right" size={18} color={colors.textMuted} />}
     </Pressable>
   );
 }
@@ -335,21 +355,26 @@ function ActionRow({
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   screen: { flex: 1 },
-  content: { gap: 24, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 40 },
+  content: {
+    gap: 22,
+    paddingHorizontal: Platform.OS === 'ios' ? 16 : 20,
+    paddingTop: Platform.OS === 'ios' ? 10 : 18,
+    paddingBottom: 40,
+  },
   header: { alignItems: 'flex-start', flexDirection: 'row', gap: 12 },
   backButton: {
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: Platform.OS === 'ios' ? 10 : 12,
     borderWidth: 1,
-    height: 42,
+    height: Platform.OS === 'ios' ? 34 : 42,
     justifyContent: 'center',
-    width: 42,
+    width: Platform.OS === 'ios' ? 34 : 42,
   },
   headerCopy: { flex: 1, gap: 4 },
   title: {
-    fontSize: 30,
-    fontWeight: '800',
-    letterSpacing: -0.7,
+    fontSize: Platform.OS === 'ios' ? 34 : 30,
+    fontWeight: Platform.OS === 'ios' ? '700' : '800',
+    letterSpacing: Platform.OS === 'ios' ? -0.35 : -0.7,
   },
   subtitle: {
     fontSize: 15,
@@ -369,7 +394,7 @@ const styles = StyleSheet.create({
     maxWidth: 340,
   },
   group: {
-    borderRadius: 18,
+    borderRadius: Platform.OS === 'ios' ? 14 : 18,
     borderWidth: 1,
     overflow: 'hidden',
   },
@@ -378,7 +403,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     justifyContent: 'space-between',
-    minHeight: 64,
+    minHeight: Platform.OS === 'ios' ? 58 : 64,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
@@ -406,7 +431,7 @@ const styles = StyleSheet.create({
     top: 0,
   },
   dialogCard: {
-    borderRadius: 18,
+    borderRadius: Platform.OS === 'ios' ? 14 : 18,
     borderWidth: 1,
     gap: 12,
     padding: 18,

@@ -8,12 +8,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { TransactionForm } from '@/components/transaction-form';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { defaultExpenseCategories } from '@/constants/budget';
 import { createTransactionV2, customCategoriesQuery, peopleQuery } from '@/db';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 
 export default function AddTransactionScreen() {
   const { colors } = useBudgetTheme();
+  const isIOS = Platform.OS === 'ios';
   const { data: customCategories = [] } = useLiveQuery(customCategoriesQuery());
   const { data: people = [] } = useLiveQuery(peopleQuery());
 
@@ -39,7 +41,9 @@ export default function AddTransactionScreen() {
             <Pressable
               onPress={() => router.back()}
               style={[styles.backButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <MaterialIcons name="arrow-back" size={20} color={colors.textPrimary} />
+              {isIOS
+                ? <IconSymbol name="arrow.left" size={16} color={colors.textPrimary} />
+                : <MaterialIcons name="arrow-back" size={20} color={colors.textPrimary} />}
             </Pressable>
 
             <View style={styles.headerCopy}>
@@ -59,8 +63,8 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     gap: 10,
-    paddingHorizontal: 18,
-    paddingTop: 10,
+    paddingHorizontal: Platform.OS === 'ios' ? 16 : 20,
+    paddingTop: Platform.OS === 'ios' ? 8 : 10,
   },
   header: {
     alignItems: 'center',
@@ -69,18 +73,18 @@ const styles = StyleSheet.create({
   },
   backButton: {
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: Platform.OS === 'ios' ? 10 : 12,
     borderWidth: 1,
-    height: 40,
+    height: Platform.OS === 'ios' ? 34 : 40,
     justifyContent: 'center',
-    width: 40,
+    width: Platform.OS === 'ios' ? 34 : 40,
   },
   headerCopy: {
     flex: 1,
   },
   title: {
-    fontSize: 22,
+    fontSize: Platform.OS === 'ios' ? 30 : 22,
     fontWeight: '700',
-    letterSpacing: -0.3,
+    letterSpacing: Platform.OS === 'ios' ? -0.2 : -0.3,
   },
 });

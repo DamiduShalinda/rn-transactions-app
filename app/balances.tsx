@@ -1,10 +1,11 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Stack, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { balanceBetweenPeopleQuery } from '@/db';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import { useCurrencyFormatter } from '@/hooks/use-currency-formatter';
@@ -12,6 +13,7 @@ import { useCurrencyFormatter } from '@/hooks/use-currency-formatter';
 export default function BalancesScreen() {
   const router = useRouter();
   const { colors } = useBudgetTheme();
+  const isIOS = Platform.OS === 'ios';
   const { formatMoney } = useCurrencyFormatter();
   const [balance, setBalance] = useState({
     selfOwesPartnerCents: 0,
@@ -39,7 +41,9 @@ export default function BalancesScreen() {
       <ScrollView style={[styles.screen, { backgroundColor: colors.background }]} contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={[styles.backButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <MaterialIcons name="west" size={20} color={colors.textPrimary} />
+            {isIOS
+              ? <IconSymbol name="arrow.left" size={16} color={colors.textPrimary} />
+              : <MaterialIcons name="west" size={20} color={colors.textPrimary} />}
           </Pressable>
           <View style={styles.headerCopy}>
             <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Balances</ThemedText>
@@ -72,21 +76,26 @@ export default function BalancesScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   screen: { flex: 1 },
-  content: { gap: 16, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 40 },
+  content: {
+    gap: 16,
+    paddingHorizontal: Platform.OS === 'ios' ? 16 : 20,
+    paddingTop: Platform.OS === 'ios' ? 10 : 18,
+    paddingBottom: 40,
+  },
   header: { alignItems: 'center', flexDirection: 'row', gap: 12 },
   backButton: {
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: Platform.OS === 'ios' ? 10 : 12,
     borderWidth: 1,
-    height: 40,
+    height: Platform.OS === 'ios' ? 34 : 40,
     justifyContent: 'center',
-    width: 40,
+    width: Platform.OS === 'ios' ? 34 : 40,
   },
   headerCopy: { flex: 1, gap: 4 },
-  title: { fontSize: 24, fontWeight: '800' },
+  title: { fontSize: Platform.OS === 'ios' ? 30 : 24, fontWeight: Platform.OS === 'ios' ? '700' : '800' },
   subtitle: { fontSize: 14, lineHeight: 20 },
   card: {
-    borderRadius: 18,
+    borderRadius: Platform.OS === 'ios' ? 14 : 18,
     borderWidth: 1,
     gap: 6,
     paddingHorizontal: 16,

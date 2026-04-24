@@ -3,11 +3,12 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import type { ComponentProps, ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAppPreferences } from '@/components/app-preferences-provider';
 import { ThemedText } from '@/components/themed-text';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { themeModeLabels } from '@/constants/theme';
 import { customCategoriesQuery, monthlyBudgetQuery, peopleQuery } from '@/db';
 import type { ThemeMode } from '@/db/schema';
@@ -19,6 +20,7 @@ const themeOptions: ThemeMode[] = ['system', 'light', 'dark'];
 export default function SettingsScreen() {
   const router = useRouter();
   const { colors } = useBudgetTheme();
+  const isIOS = Platform.OS === 'ios';
   const { formatMoney, currencyCode } = useCurrencyFormatter();
   const { data: budgetRows = [] } = useLiveQuery(monthlyBudgetQuery());
   const { data: customCategories = [] } = useLiveQuery(customCategoriesQuery());
@@ -51,7 +53,9 @@ export default function SettingsScreen() {
           <View style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <View style={styles.groupBlock}>
               <View style={styles.rowHeader}>
-                <MaterialIcons name="dark-mode" size={18} color={colors.textMuted} />
+                {isIOS
+                  ? <IconSymbol name="circle.lefthalf.filled" size={16} color={colors.textMuted} />
+                  : <MaterialIcons name="dark-mode" size={18} color={colors.textMuted} />}
                 <ThemedText style={[styles.rowTitle, { color: colors.textPrimary }]}>Theme</ThemedText>
               </View>
               <View style={styles.segmentedRow}>
@@ -80,6 +84,7 @@ export default function SettingsScreen() {
               label="Text size"
               value={textScale}
               icon="text-fields"
+              iosSymbol="textformat.size"
               colors={colors}
               withDivider
               onPress={() => router.push('/settings-text-size')}
@@ -93,6 +98,7 @@ export default function SettingsScreen() {
               label="People"
               value={coupleSummary}
               icon="people-outline"
+              iosSymbol="person.2.fill"
               colors={colors}
               withDivider
               onPress={() => router.push('/settings-people' as never)}
@@ -101,6 +107,7 @@ export default function SettingsScreen() {
               label="Currency"
               value={currencyCode}
               icon="currency-exchange"
+              iosSymbol="dollarsign.circle.fill"
               colors={colors}
               withDivider
               onPress={() => router.push('/settings-currency')}
@@ -120,6 +127,7 @@ export default function SettingsScreen() {
               label="Categories"
               value={`${categoryCount} total`}
               icon="category"
+              iosSymbol="folder.fill"
               colors={colors}
               withDivider
               onPress={() => router.push('/library-categories')}
@@ -128,6 +136,7 @@ export default function SettingsScreen() {
               label="Backups"
               value="Export, import, and reset"
               icon="backup"
+              iosSymbol="externaldrive.fill"
               colors={colors}
               onPress={() => router.push('/library-backups')}
             />
@@ -158,6 +167,7 @@ function Section({
 function PreferenceRow({
   colors,
   icon,
+  iosSymbol,
   label,
   onPress,
   value,
@@ -165,22 +175,31 @@ function PreferenceRow({
 }: {
   colors: ReturnType<typeof useBudgetTheme>['colors'];
   icon: ComponentProps<typeof MaterialIcons>['name'];
+  iosSymbol?: ComponentProps<typeof IconSymbol>['name'];
   label: string;
   onPress?: () => void;
   value: string;
   withDivider?: boolean;
 }) {
+  const isIOS = Platform.OS === 'ios';
+
   return (
     <Pressable onPress={onPress} disabled={!onPress} style={[styles.row, withDivider && { borderBottomColor: colors.border, borderBottomWidth: 1 }]}>
       <View style={styles.rowLeft}>
-        <MaterialIcons name={icon} size={18} color={colors.textMuted} />
+        {isIOS && iosSymbol
+          ? <IconSymbol name={iosSymbol} size={16} color={colors.textMuted} />
+          : <MaterialIcons name={icon} size={18} color={colors.textMuted} />}
         <ThemedText style={[styles.rowTitle, { color: colors.textPrimary }]}>{label}</ThemedText>
       </View>
       <View style={styles.rowRight}>
         <ThemedText numberOfLines={1} style={[styles.rowValue, { color: colors.textSecondary }]}>
           {value}
         </ThemedText>
-        {onPress ? <MaterialIcons name="chevron-right" size={18} color={colors.textMuted} /> : null}
+        {onPress
+          ? (isIOS
+            ? <IconSymbol name="chevron.right" size={14} color={colors.textMuted} />
+            : <MaterialIcons name="chevron-right" size={18} color={colors.textMuted} />)
+          : null}
       </View>
     </Pressable>
   );
@@ -189,12 +208,17 @@ function PreferenceRow({
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   screen: { flex: 1 },
-  content: { gap: 24, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 40 },
+  content: {
+    gap: Platform.OS === 'ios' ? 22 : 24,
+    paddingHorizontal: Platform.OS === 'ios' ? 16 : 20,
+    paddingTop: Platform.OS === 'ios' ? 10 : 18,
+    paddingBottom: 40,
+  },
   header: { gap: 8 },
   title: {
-    fontSize: 31,
-    fontWeight: '800',
-    letterSpacing: -0.7,
+    fontSize: Platform.OS === 'ios' ? 34 : 31,
+    fontWeight: Platform.OS === 'ios' ? '700' : '800',
+    letterSpacing: Platform.OS === 'ios' ? -0.35 : -0.7,
   },
   subtitle: {
     fontSize: 15,
@@ -209,7 +233,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   group: {
-    borderRadius: 18,
+    borderRadius: Platform.OS === 'ios' ? 14 : 18,
     borderWidth: 1,
     overflow: 'hidden',
   },
@@ -228,7 +252,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     justifyContent: 'space-between',
-    minHeight: 58,
+    minHeight: Platform.OS === 'ios' ? 52 : 58,
     paddingHorizontal: 14,
   },
   rowLeft: {
@@ -254,15 +278,15 @@ const styles = StyleSheet.create({
   },
   segmentedRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: Platform.OS === 'ios' ? 6 : 8,
   },
   segmentButton: {
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: Platform.OS === 'ios' ? 10 : 12,
     borderWidth: 1,
     flex: 1,
     justifyContent: 'center',
-    minHeight: 40,
+    minHeight: Platform.OS === 'ios' ? 36 : 40,
     paddingHorizontal: 10,
   },
   segmentText: {

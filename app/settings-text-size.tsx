@@ -2,11 +2,12 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Haptics from 'expo-haptics';
 import { Stack, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAppPreferences } from '@/components/app-preferences-provider';
 import { ThemedText } from '@/components/themed-text';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { textScaleLabels } from '@/constants/theme';
 import type { TextScale } from '@/db/schema';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
@@ -24,6 +25,7 @@ const previewFontSizes: Record<TextScale, number> = {
 export default function SettingsTextSizeScreen() {
   const router = useRouter();
   const { colors } = useBudgetTheme();
+  const isIOS = Platform.OS === 'ios';
   const { textScale, setTextScale } = useAppPreferences();
   const [pendingTextScale, setPendingTextScale] = useState<TextScale>(textScale);
 
@@ -52,7 +54,9 @@ export default function SettingsTextSizeScreen() {
         showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={[styles.backButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <MaterialIcons name="west" size={20} color={colors.textPrimary} />
+            {isIOS
+              ? <IconSymbol name="arrow.left" size={16} color={colors.textPrimary} />
+              : <MaterialIcons name="west" size={20} color={colors.textPrimary} />}
           </Pressable>
           <View style={styles.headerCopy}>
             <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Text size</ThemedText>
@@ -85,11 +89,15 @@ export default function SettingsTextSizeScreen() {
                     Coffee with Maya at 8:30 AM
                   </ThemedText>
                 </View>
-                <MaterialIcons
-                  name={isSelected ? 'radio-button-checked' : 'radio-button-unchecked'}
-                  size={20}
-                  color={isSelected ? colors.textPrimary : colors.textMuted}
-                />
+                {isIOS
+                  ? <IconSymbol name={isSelected ? 'largecircle.fill.circle' : 'radio'} size={18} color={isSelected ? colors.textPrimary : colors.textMuted} />
+                  : (
+                    <MaterialIcons
+                      name={isSelected ? 'radio-button-checked' : 'radio-button-unchecked'}
+                      size={20}
+                      color={isSelected ? colors.textPrimary : colors.textMuted}
+                    />
+                  )}
               </Pressable>
             );
           })}
@@ -147,14 +155,30 @@ export default function SettingsTextSizeScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   screen: { flex: 1 },
-  content: { gap: 20, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 40 },
+  content: {
+    gap: 20,
+    paddingHorizontal: Platform.OS === 'ios' ? 16 : 20,
+    paddingTop: Platform.OS === 'ios' ? 10 : 18,
+    paddingBottom: 40,
+  },
   header: { alignItems: 'flex-start', flexDirection: 'row', gap: 12 },
-  backButton: { alignItems: 'center', borderRadius: 12, borderWidth: 1, height: 42, justifyContent: 'center', width: 42 },
+  backButton: {
+    alignItems: 'center',
+    borderRadius: Platform.OS === 'ios' ? 10 : 12,
+    borderWidth: 1,
+    height: Platform.OS === 'ios' ? 34 : 42,
+    justifyContent: 'center',
+    width: Platform.OS === 'ios' ? 34 : 42,
+  },
   headerCopy: { flex: 1, gap: 4 },
-  title: { fontSize: 30, fontWeight: '800', letterSpacing: -0.7 },
+  title: {
+    fontSize: Platform.OS === 'ios' ? 34 : 30,
+    fontWeight: Platform.OS === 'ios' ? '700' : '800',
+    letterSpacing: Platform.OS === 'ios' ? -0.35 : -0.7,
+  },
   subtitle: { fontSize: 15, lineHeight: 22, maxWidth: 320 },
   optionGroup: {
-    borderRadius: 18,
+    borderRadius: Platform.OS === 'ios' ? 14 : 18,
     borderWidth: 1,
     overflow: 'hidden',
   },
@@ -163,7 +187,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     justifyContent: 'space-between',
-    minHeight: 72,
+    minHeight: Platform.OS === 'ios' ? 64 : 72,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
@@ -171,7 +195,7 @@ const styles = StyleSheet.create({
   optionTitle: { fontSize: 16, fontWeight: '600' },
   optionPreview: { maxWidth: 240 },
   previewPanel: {
-    borderRadius: 18,
+    borderRadius: Platform.OS === 'ios' ? 14 : 18,
     borderWidth: 1,
     gap: 12,
     padding: 14,
@@ -197,7 +221,7 @@ const styles = StyleSheet.create({
   previewFootnote: { fontSize: 14, lineHeight: 20 },
   confirmButton: {
     alignItems: 'center',
-    borderRadius: 14,
+    borderRadius: Platform.OS === 'ios' ? 12 : 14,
     borderWidth: 1,
     justifyContent: 'center',
     minHeight: 48,

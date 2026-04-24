@@ -1,11 +1,11 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Transaction } from '@/db/schema';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import { useCurrencyFormatter } from '@/hooks/use-currency-formatter';
 import { getCategoryColor, withAlpha } from '@/lib/category-colors';
+import { IconSymbol } from './ui/icon-symbol';
 
 type ExpenseRowProps = {
   expense: Transaction;
@@ -16,97 +16,86 @@ type ExpenseRowProps = {
   compact?: boolean;
 };
 
-export function ExpenseRow({ expense, index = 0, onPress, isFirst = false, isLast = false, compact = false }: ExpenseRowProps) {
+function getScopeLabel(scope: Transaction['scope']) {
+  if (scope === 'shared') return 'SHARED';
+  if (scope === 'hers') return 'HERS';
+  return 'MINE';
+}
+
+export function ExpenseRow({ expense, onPress, isFirst = false, isLast = false, compact = false }: ExpenseRowProps) {
   const { colors, isDark } = useBudgetTheme();
+  const isIOS = Platform.OS === 'ios';
   const { currencyCode } = useCurrencyFormatter();
   const categoryTint = getCategoryColor(expense.category);
   const isUnpaid = expense.paymentStatus === 'unpaid';
-  const scopeLabel = expense.scope === 'shared' ? 'Shared' : expense.scope === 'hers' ? 'Hers' : 'Mine';
-  const iconName = expense.paymentStatus === 'unpaid' ? 'hourglass-empty' : 'check';
-  const iconBackground = withAlpha(categoryTint, isDark ? 0.18 : 0.12);
-  const iconBorder = withAlpha(categoryTint, isDark ? 0.3 : 0.22);
   const amountLabel = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(expense.amountCents / 100);
   const accessibilityLabel = `Open transaction ${expense.category} ${expense.title}`;
+  const radius = isIOS ? 14 : 18;
+  const surface = isDark ? colors.surfaceRaised : colors.surface;
+  const metaColor = isUnpaid ? colors.danger : colors.textMuted;
 
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={onPress ? accessibilityLabel : undefined}>
-      <Animated.View
-        entering={FadeInDown.delay(index * 28).duration(220).reduceMotion(ReduceMotion.System)}
-        style={[
-          styles.row,
-          {
-            backgroundColor: isDark ? colors.surfaceRaised : colors.surface,
-            paddingHorizontal: compact ? 12 : 14,
-            paddingVertical: compact ? 11 : 14,
-            borderTopLeftRadius: isFirst ? 22 : 0,
-            borderTopRightRadius: isFirst ? 22 : 0,
-            borderBottomLeftRadius: isLast ? 22 : 0,
-            borderBottomRightRadius: isLast ? 22 : 0,
-          },
-        ]}>
-        <View style={styles.rowTop}>
-          <View style={styles.leadingCluster}>
-            <View
-              style={[
-                styles.leadingIcon,
-                {
-                  height: compact ? 30 : 34,
-                  width: compact ? 30 : 34,
-                  backgroundColor: iconBackground,
-                  borderColor: iconBorder,
-                  shadowColor: categoryTint,
-                },
-              ]}>
-              <MaterialIcons name={iconName} size={18} color={categoryTint} />
-            </View>
+      accessibilityLabel={onPress ? accessibilityLabel : undefined}
+      style={({ pressed }) => [
+        styles.row,
+        {
+          backgroundColor: pressed ? withAlpha(colors.textPrimary, isDark ? 0.08 : 0.05) : surface,
+          borderTopLeftRadius: isFirst ? radius : 0,
+          borderTopRightRadius: isFirst ? radius : 0,
+          borderBottomLeftRadius: isLast ? radius : 0,
+          borderBottomRightRadius: isLast ? radius : 0,
+          paddingHorizontal: compact ? 12 : 14,
+          paddingVertical: compact ? 10 : 12,
+        },
+      ]}>
+      <View style={[styles.leftAccent, { backgroundColor: withAlpha(categoryTint, isUnpaid ? 0.9 : 0.6) }]} />
 
-            <View style={styles.copyBlock}>
+      <View style={styles.rowMain}>
+        <View style={styles.leading}>
+          <View style={[styles.statusDot, { backgroundColor: isUnpaid ? colors.danger : categoryTint }]} />
+          <View style={styles.copyBlock}>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              style={[styles.titleText, compact && styles.titleTextCompact, { color: colors.textPrimary }]}>
+              {expense.title || expense.category}
+            </Text>
+            <View style={styles.metaRow}>
               <Text
                 numberOfLines={1}
                 ellipsizeMode="tail"
-                style={[styles.categoryText, compact && styles.categoryTextCompact, { color: colors.textPrimary }]}>
+                style={[styles.metaText, compact && styles.metaTextCompact, { color: colors.textSecondary }]}>
                 {expense.category}
               </Text>
-              <View style={styles.descriptionRow}>
-                <MaterialIcons name="subject" size={compact ? 12 : 13} color={colors.textMuted} />
-                <Text
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                  style={[styles.descriptionText, compact && styles.descriptionTextCompact, { color: colors.textSecondary }]}>
-                  {expense.title}
-                </Text>
-                {isUnpaid ? (
-                  <View style={[styles.statusPill, { backgroundColor: withAlpha(categoryTint, isDark ? 0.2 : 0.12) }]}>
-                    <View style={[styles.statusDot, { backgroundColor: categoryTint }]} />
-                    <Text style={[styles.statusPillText, { color: categoryTint }]}>Unpaid</Text>
-                  </View>
-                ) : null}
-                <View style={[styles.scopePill, { backgroundColor: withAlpha(colors.textMuted, isDark ? 0.16 : 0.08) }]}>
-                  <Text style={[styles.scopePillText, { color: colors.textSecondary }]}>{scopeLabel}</Text>
-                </View>
-              </View>
+              <Text style={[styles.metaDivider, { color: colors.textMuted }]}>•</Text>
+              <Text style={[styles.metaTag, { color: colors.textSecondary }]}>{getScopeLabel(expense.scope)}</Text>
+              <Text style={[styles.metaDivider, { color: colors.textMuted }]}>•</Text>
+              <Text style={[styles.metaTag, { color: metaColor }]}>{isUnpaid ? 'UNPAID' : 'PAID'}</Text>
             </View>
-          </View>
-
-          <View style={styles.trailingCluster}>
-            <View style={styles.amountBlock}>
-              <Text style={[styles.amount, compact && styles.amountCompact, { color: colors.textPrimary }]}>
-                {amountLabel}
-              </Text>
-              <Text style={[styles.currencyText, { color: colors.textSecondary }]}>{currencyCode}</Text>
-            </View>
-            {onPress ? <MaterialIcons name="chevron-right" size={compact ? 18 : 20} color={colors.textMuted} /> : null}
           </View>
         </View>
 
-      </Animated.View>
+        <View style={styles.trailing}>
+          <View style={styles.amountBlock}>
+            <Text style={[styles.amount, compact && styles.amountCompact, { color: colors.textPrimary }]}>{amountLabel}</Text>
+            <Text style={[styles.currencyText, { color: colors.textSecondary }]}>{currencyCode}</Text>
+          </View>
+          {onPress
+            ? (
+              isIOS
+                ? <IconSymbol name="chevron.right" size={14} color={colors.textMuted} />
+                : <MaterialIcons name="chevron-right" size={18} color={colors.textMuted} />
+            )
+            : null}
+        </View>
+      </View>
     </Pressable>
   );
 }
@@ -114,92 +103,72 @@ export function ExpenseRow({ expense, index = 0, onPress, isFirst = false, isLas
 const styles = StyleSheet.create({
   row: {
     overflow: 'hidden',
-    paddingHorizontal: 14,
-    paddingVertical: 14,
     position: 'relative',
   },
-  rowTop: {
+  leftAccent: {
+    bottom: 8,
+    borderRadius: 999,
+    left: 0,
+    position: 'absolute',
+    top: 8,
+    width: 3,
+  },
+  rowMain: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: 12,
     justifyContent: 'space-between',
   },
-  leadingCluster: {
+  leading: {
+    alignItems: 'center',
     flex: 1,
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
     minWidth: 0,
   },
-  leadingIcon: {
-    alignItems: 'center',
+  statusDot: {
     borderRadius: 999,
-    borderWidth: 1,
-    height: 32,
-    justifyContent: 'center',
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    width: 32,
+    height: 8,
+    width: 8,
   },
   copyBlock: {
     flex: 1,
     gap: 3,
     minWidth: 0,
   },
-  categoryText: {
+  titleText: {
     fontSize: 16,
     fontWeight: '700',
-    lineHeight: 16,
+    lineHeight: 20,
   },
-  categoryTextCompact: {
+  titleTextCompact: {
     fontSize: 15,
+    lineHeight: 18,
   },
-  descriptionRow: {
+  metaRow: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: 6,
   },
-  descriptionText: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
-    lineHeight: 19,
-  },
-  descriptionTextCompact: {
+  metaText: {
+    flexShrink: 1,
     fontSize: 13,
-    lineHeight: 17,
+    fontWeight: '500',
+    maxWidth: 130,
   },
-  statusPill: {
-    alignItems: 'center',
-    borderRadius: 999,
-    flexDirection: 'row',
-    gap: 5,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+  metaTextCompact: {
+    fontSize: 12,
   },
-  statusDot: {
-    borderRadius: 999,
-    height: 6,
-    width: 6,
+  metaDivider: {
+    fontSize: 12,
+    lineHeight: 14,
   },
-  statusPillText: {
-    fontSize: 10,
+  metaTag: {
+    fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.2,
-    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
-  scopePill: {
-    borderRadius: 999,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  scopePillText: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-    textTransform: 'uppercase',
-  },
-  trailingCluster: {
+  trailing: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: 2,
@@ -212,7 +181,7 @@ const styles = StyleSheet.create({
   amount: {
     fontSize: 20,
     fontWeight: '800',
-    letterSpacing: -0.4,
+    letterSpacing: -0.3,
     lineHeight: 22,
   },
   amountCompact: {

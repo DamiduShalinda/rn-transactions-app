@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAppPreferences } from '@/components/app-preferences-provider';
 import { ThemedText } from '@/components/themed-text';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { scaleValue } from '@/constants/theme';
 import { PARTNER_PERSON_ID, SELF_PERSON_ID, type CreateTransactionInput } from '@/db';
 import type { Person, PaymentStatus, ShareMode, TransactionScope, TransactionType } from '@/db/schema';
@@ -51,6 +52,15 @@ function OptionButton({
   label: string;
   onPress: () => void;
 }) {
+  const isIOS = Platform.OS === 'ios';
+  const iosName =
+    icon === 'person' ? 'person.2.fill'
+      : icon === 'favorite-border' ? 'person.2.fill'
+      : icon === 'people-outline' ? 'person.2.fill'
+      : icon === 'receipt-long' ? 'tray.fill'
+      : icon === 'payments' ? 'creditcard.fill'
+      : null;
+
   return (
     <Pressable
       onPress={onPress}
@@ -61,7 +71,11 @@ function OptionButton({
           borderColor: isSelected ? withAlpha(colors.accentStrong, 0.28) : withAlpha(colors.textMuted, 0.12),
         },
       ]}>
-      {icon ? <MaterialIcons name={icon} size={16} color={isSelected ? colors.accentStrong : colors.textMuted} /> : null}
+      {icon
+        ? (isIOS && iosName
+          ? <IconSymbol name={iosName} size={14} color={isSelected ? colors.accentStrong : colors.textMuted} />
+          : <MaterialIcons name={icon} size={16} color={isSelected ? colors.accentStrong : colors.textMuted} />)
+        : null}
       <ThemedText style={[styles.optionButtonText, { color: isSelected ? colors.textPrimary : colors.textSecondary }]}>
         {label}
       </ThemedText>
@@ -71,6 +85,7 @@ function OptionButton({
 
 export function TransactionForm({ categories, people, onSubmit }: TransactionFormProps) {
   const { colors } = useBudgetTheme();
+  const isIOS = Platform.OS === 'ios';
   const { textScale } = useAppPreferences();
   const insets = useSafeAreaInsets();
   const [amount, setAmount] = useState('');
@@ -603,7 +618,7 @@ export function TransactionForm({ categories, people, onSubmit }: TransactionFor
           {
             backgroundColor: colors.background,
             borderTopColor: withAlpha(colors.textMuted, 0.08),
-            paddingBottom: Math.max(insets.bottom, 10),
+            paddingBottom: Math.max(insets.bottom, 2),
           },
         ]}>
         <Pressable
@@ -614,7 +629,9 @@ export function TransactionForm({ categories, people, onSubmit }: TransactionFor
             { backgroundColor: colors.accent, borderColor: colors.accent },
             isSaving && styles.buttonDisabled,
           ]}>
-          <MaterialIcons name={isSaving ? 'hourglass-top' : 'check'} size={20} color="#FFFFFF" />
+          {isIOS
+            ? <IconSymbol name={isSaving ? 'hourglass' : 'checkmark.circle.fill'} size={16} color="#FFFFFF" />
+            : <MaterialIcons name={isSaving ? 'hourglass-top' : 'check'} size={20} color="#FFFFFF" />}
           <ThemedText style={styles.primaryButtonText}>{isSaving ? 'Saving...' : 'Save transaction'}</ThemedText>
         </Pressable>
       </View>
@@ -661,11 +678,11 @@ const styles = StyleSheet.create({
   },
   optionButton: {
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: Platform.OS === 'ios' ? 10 : 12,
     borderWidth: 1,
     flexDirection: 'row',
     gap: 8,
-    minHeight: 42,
+    minHeight: Platform.OS === 'ios' ? 38 : 42,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
@@ -686,7 +703,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   inlineInput: {
-    borderRadius: 12,
+    borderRadius: Platform.OS === 'ios' ? 10 : 12,
     borderWidth: 1,
     fontSize: 16,
     minHeight: 46,
@@ -710,7 +727,7 @@ const styles = StyleSheet.create({
   },
   dateChip: {
     alignItems: 'center',
-    borderRadius: 8,
+    borderRadius: Platform.OS === 'ios' ? 10 : 8,
     borderWidth: 1,
     justifyContent: 'center',
     minHeight: 30,
@@ -721,7 +738,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   pickerCard: {
-    borderRadius: 18,
+    borderRadius: Platform.OS === 'ios' ? 14 : 18,
     borderWidth: 1,
     overflow: 'hidden',
     paddingTop: 8,
@@ -734,7 +751,7 @@ const styles = StyleSheet.create({
   },
   chip: {
     alignItems: 'center',
-    borderRadius: 10,
+    borderRadius: Platform.OS === 'ios' ? 12 : 10,
     borderWidth: 1,
     flexDirection: 'row',
     gap: 8,
@@ -753,14 +770,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   textInput: {
-    borderRadius: 14,
+    borderRadius: Platform.OS === 'ios' ? 12 : 14,
     borderWidth: 1,
     fontSize: 16,
     minHeight: 48,
     paddingHorizontal: 14,
   },
   notesInput: {
-    borderRadius: 14,
+    borderRadius: Platform.OS === 'ios' ? 12 : 14,
     borderWidth: 1,
     fontSize: 16,
     minHeight: 96,
@@ -773,17 +790,17 @@ const styles = StyleSheet.create({
   },
   footer: {
     borderTopWidth: 1,
-    marginTop: 10,
-    paddingTop: 12,
+    marginTop: 0,
+    paddingTop: 8,
   },
   saveButton: {
     alignItems: 'center',
-    borderRadius: 16,
+    borderRadius: Platform.OS === 'ios' ? 14 : 16,
     borderWidth: 1,
     flexDirection: 'row',
     gap: 8,
     justifyContent: 'center',
-    minHeight: 54,
+    minHeight: Platform.OS === 'ios' ? 48 : 54,
   },
   primaryButtonText: {
     color: '#FFFFFF',

@@ -3,10 +3,11 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import {
   allExpensesQuery,
   deleteExpense,
@@ -42,6 +43,7 @@ export default function TransactionDetailScreen() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, isDark } = useBudgetTheme();
+  const isIOS = Platform.OS === 'ios';
   const { currencyCode, formatMoney } = useCurrencyFormatter();
   const { data: expenses = [] } = useLiveQuery(allExpensesQuery());
   const { data: people = [] } = useLiveQuery(peopleQuery());
@@ -135,7 +137,9 @@ export default function TransactionDetailScreen() {
           <Pressable
             onPress={() => router.back()}
             style={[styles.navigationButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <MaterialIcons name="arrow-back" size={18} color={colors.textPrimary} />
+            {isIOS
+              ? <IconSymbol name="arrow.left" size={14} color={colors.textPrimary} />
+              : <MaterialIcons name="arrow-back" size={18} color={colors.textPrimary} />}
             <ThemedText style={{ color: colors.textPrimary }}>Back</ThemedText>
           </Pressable>
         </View>
@@ -165,7 +169,9 @@ export default function TransactionDetailScreen() {
                 shadowColor: colors.shadow,
               },
             ]}>
-            <MaterialIcons name="arrow-back" size={22} color={colors.textPrimary} />
+            {isIOS
+              ? <IconSymbol name="arrow.left" size={16} color={colors.textPrimary} />
+              : <MaterialIcons name="arrow-back" size={22} color={colors.textPrimary} />}
           </Pressable>
 
           <View style={styles.topBarActions}>
@@ -180,7 +186,9 @@ export default function TransactionDetailScreen() {
                   opacity: previousTransaction ? 1 : 0.4,
                 },
               ]}>
-              <MaterialIcons name="chevron-left" size={24} color={colors.textPrimary} />
+              {isIOS
+                ? <IconSymbol name="chevron.left" size={16} color={colors.textPrimary} />
+                : <MaterialIcons name="chevron-left" size={24} color={colors.textPrimary} />}
             </Pressable>
 
             <Pressable
@@ -194,7 +202,9 @@ export default function TransactionDetailScreen() {
                   opacity: nextTransaction ? 1 : 0.4,
                 },
               ]}>
-              <MaterialIcons name="chevron-right" size={24} color={colors.textPrimary} />
+              {isIOS
+                ? <IconSymbol name="chevron.right" size={16} color={colors.textPrimary} />
+                : <MaterialIcons name="chevron-right" size={24} color={colors.textPrimary} />}
             </Pressable>
 
             <Pressable
@@ -208,7 +218,9 @@ export default function TransactionDetailScreen() {
                   shadowColor: colors.shadow,
                 },
               ]}>
-              <MaterialIcons name="delete-outline" size={22} color={colors.danger} />
+              {isIOS
+                ? <IconSymbol name="trash" size={16} color={colors.danger} />
+                : <MaterialIcons name="delete-outline" size={22} color={colors.danger} />}
             </Pressable>
           </View>
         </View>
@@ -237,17 +249,29 @@ export default function TransactionDetailScreen() {
                 <Pressable
                   onPress={handleRecordRepayment}
                   style={[styles.statusButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                  <MaterialIcons name="payments" size={18} color={colors.accentStrong} />
+                  {isIOS
+                    ? <IconSymbol name="creditcard.fill" size={16} color={colors.accentStrong} />
+                    : <MaterialIcons name="payments" size={18} color={colors.accentStrong} />}
                   <ThemedText style={[styles.statusButtonText, { color: colors.textPrimary }]}>Record repayment</ThemedText>
                 </Pressable>
                 <Pressable
                   onPress={handleTogglePaymentStatus}
                   style={[styles.statusButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                  <MaterialIcons
-                    name={nextPaymentStatus === 'paid' ? 'task-alt' : 'hourglass-empty'}
-                    size={18}
-                    color={nextPaymentStatus === 'paid' ? colors.success : categoryColor}
-                  />
+                  {isIOS
+                    ? (
+                      <IconSymbol
+                        name={nextPaymentStatus === 'paid' ? 'checkmark.circle.fill' : 'hourglass'}
+                        size={16}
+                        color={nextPaymentStatus === 'paid' ? colors.success : categoryColor}
+                      />
+                    )
+                    : (
+                      <MaterialIcons
+                        name={nextPaymentStatus === 'paid' ? 'task-alt' : 'hourglass-empty'}
+                        size={18}
+                        color={nextPaymentStatus === 'paid' ? colors.success : categoryColor}
+                      />
+                    )}
                   <ThemedText style={[styles.statusButtonText, { color: colors.textPrimary }]}>
                     {nextPaymentStatus === 'paid' ? 'Mark as paid' : 'Mark as unpaid'}
                   </ThemedText>
@@ -350,8 +374,8 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   screen: {
     flex: 1,
-    paddingHorizontal: 18,
-    paddingTop: 12,
+    paddingHorizontal: Platform.OS === 'ios' ? 16 : 20,
+    paddingTop: Platform.OS === 'ios' ? 8 : 12,
   },
   topBar: {
     flexDirection: 'row',
@@ -365,25 +389,25 @@ const styles = StyleSheet.create({
   },
   glassIconButton: {
     alignItems: 'center',
-    borderRadius: 999,
+    borderRadius: Platform.OS === 'ios' ? 12 : 999,
     borderWidth: 1,
-    height: 52,
+    height: Platform.OS === 'ios' ? 38 : 52,
     justifyContent: 'center',
-    shadowOpacity: 0.14,
-    shadowRadius: 18,
+    shadowOpacity: Platform.OS === 'ios' ? 0.08 : 0.14,
+    shadowRadius: Platform.OS === 'ios' ? 10 : 18,
     shadowOffset: { width: 0, height: 10 },
-    width: 52,
+    width: Platform.OS === 'ios' ? 38 : 52,
   },
   deleteButton: {
     marginLeft: 2,
   },
   chevronButton: {
     alignItems: 'center',
-    borderRadius: 999,
+    borderRadius: Platform.OS === 'ios' ? 10 : 999,
     borderWidth: 1,
-    height: 44,
+    height: Platform.OS === 'ios' ? 34 : 44,
     justifyContent: 'center',
-    width: 44,
+    width: Platform.OS === 'ios' ? 34 : 44,
   },
   content: {
     gap: 14,
@@ -405,7 +429,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   amountValue: {
-    fontSize: 42,
+    fontSize: Platform.OS === 'ios' ? 38 : 42,
     fontWeight: '800',
     letterSpacing: -1,
   },
@@ -461,7 +485,7 @@ const styles = StyleSheet.create({
   },
   statusButton: {
     alignItems: 'center',
-    borderRadius: 14,
+    borderRadius: Platform.OS === 'ios' ? 12 : 14,
     borderWidth: 1,
     flexDirection: 'row',
     gap: 8,
@@ -481,13 +505,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   sectionGroup: {
-    borderRadius: 18,
+    borderRadius: Platform.OS === 'ios' ? 14 : 18,
     borderWidth: 1,
     overflow: 'hidden',
   },
   sectionRow: {
     gap: 6,
-    minHeight: 58,
+    minHeight: Platform.OS === 'ios' ? 52 : 58,
     justifyContent: 'center',
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -513,7 +537,7 @@ const styles = StyleSheet.create({
   },
   navigationButton: {
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: Platform.OS === 'ios' ? 10 : 12,
     borderWidth: 1,
     flexDirection: 'row',
     gap: 8,

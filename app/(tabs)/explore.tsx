@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ExpenseRow } from '@/components/expense-row';
 import { ThemedText } from '@/components/themed-text';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { allExpensesQuery, type ScopeFilter } from '@/db';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import { useCurrencyFormatter } from '@/hooks/use-currency-formatter';
@@ -34,6 +35,8 @@ function isSameCalendarDay(a: Date, b: Date) {
 
 export default function ActivityScreen() {
   const { colors, isDark } = useBudgetTheme();
+  const isIOS = Platform.OS === 'ios';
+  const sectionRadius = isIOS ? 14 : 22;
   const { currencyCode } = useCurrencyFormatter();
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
   const { data: expenses = [] } = useLiveQuery(allExpensesQuery(scopeFilter));
@@ -143,10 +146,10 @@ export default function ActivityScreen() {
                   borderBottomWidth: index === section.data.length - 1 ? 1 : 0,
                   borderLeftWidth: 1,
                   borderRightWidth: 1,
-                  borderTopLeftRadius: index === 0 ? 22 : 0,
-                  borderTopRightRadius: index === 0 ? 22 : 0,
-                  borderBottomLeftRadius: index === section.data.length - 1 ? 22 : 0,
-                  borderBottomRightRadius: index === section.data.length - 1 ? 22 : 0,
+                  borderTopLeftRadius: index === 0 ? sectionRadius : 0,
+                  borderTopRightRadius: index === 0 ? sectionRadius : 0,
+                  borderBottomLeftRadius: index === section.data.length - 1 ? sectionRadius : 0,
+                  borderBottomRightRadius: index === section.data.length - 1 ? sectionRadius : 0,
                 },
               ]}>
               <ExpenseRow
@@ -186,7 +189,7 @@ export default function ActivityScreen() {
                   </View>
                   {Platform.OS === 'ios' ? (
                     <View style={[styles.iosDateFilterWrap, dateFilterMode !== 'date' && styles.iosDateFilterWrapCentered]}>
-                      <MaterialIcons name="calendar-month" size={17} color={colors.accentStrong} />
+                      <IconSymbol name="calendar.circle.fill" size={16} color={colors.accentStrong} />
                       <View style={styles.iosCompactPickerHost}>
                         <DateTimePicker
                           value={selectedDate}
@@ -221,11 +224,9 @@ export default function ActivityScreen() {
                       hitSlop={8}
                       onPress={clearDateFilter}
                       style={styles.clearDateButton}>
-                      <MaterialIcons
-                        name="close"
-                        size={16}
-                        color={colors.textSecondary}
-                      />
+                      {isIOS
+                        ? <IconSymbol name="xmark.circle.fill" size={16} color={colors.textSecondary} />
+                        : <MaterialIcons name="close" size={16} color={colors.textSecondary} />}
                     </Pressable>
                   ) : null}
                 </View>
@@ -275,7 +276,9 @@ export default function ActivityScreen() {
           }
           ListEmptyComponent={
             <View style={styles.emptyState}>
-              <MaterialIcons name="event-busy" size={22} color={colors.textMuted} />
+              {isIOS
+                ? <IconSymbol name="tray.fill" size={20} color={colors.textMuted} />
+                : <MaterialIcons name="event-busy" size={22} color={colors.textMuted} />}
               <ThemedText style={[styles.emptyTitle, { color: colors.textPrimary }]}>No transactions</ThemedText>
               <ThemedText style={[styles.emptyMeta, { color: colors.textSecondary }]}>
                 {dateFilterMode === 'date'
@@ -292,7 +295,13 @@ export default function ActivityScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  screen: { flex: 1, overflow: 'hidden', paddingHorizontal: 18, paddingTop: 12, backgroundColor: 'transparent' },
+  screen: {
+    flex: 1,
+    overflow: 'hidden',
+    paddingHorizontal: Platform.OS === 'ios' ? 16 : 20,
+    paddingTop: Platform.OS === 'ios' ? 8 : 12,
+    backgroundColor: 'transparent',
+  },
   gradientLayer: {
     ...StyleSheet.absoluteFillObject,
   },
@@ -307,7 +316,7 @@ const styles = StyleSheet.create({
   },
   pickerWrap: {
     alignItems: 'center',
-    borderRadius: 20,
+    borderRadius: Platform.OS === 'ios' ? 14 : 20,
     borderWidth: 1,
     marginTop: 8,
     overflow: 'hidden',
@@ -325,9 +334,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   totalValue: {
-    fontSize: 50,
+    fontSize: Platform.OS === 'ios' ? 46 : 50,
     fontWeight: '700',
-    letterSpacing: -1.2,
+    letterSpacing: Platform.OS === 'ios' ? -0.8 : -1.2,
     textAlign: 'center',
   },
   currencyLabel: {
@@ -354,10 +363,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   scopeChip: {
-    borderRadius: 999,
+    borderRadius: Platform.OS === 'ios' ? 10 : 999,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: Platform.OS === 'ios' ? 11 : 12,
+    paddingVertical: Platform.OS === 'ios' ? 7 : 8,
   },
   scopeChipText: {
     fontSize: 13,

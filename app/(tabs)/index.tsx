@@ -3,11 +3,12 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExpenseRow } from '@/components/expense-row';
 import { ThemedText } from '@/components/themed-text';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { balanceBetweenPeopleQuery, expensesForMonthQuery, recentExpensesQuery, type ScopeFilter } from '@/db';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 import { useCurrencyFormatter } from '@/hooks/use-currency-formatter';
@@ -26,6 +27,7 @@ const scopeOptions: ScopeFilter[] = ['all', 'mine', 'hers', 'shared'];
 export default function TodayScreen() {
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useBudgetTheme();
+  const isIOS = Platform.OS === 'ios';
   const { currencyCode } = useCurrencyFormatter();
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
   const [netBalanceCents, setNetBalanceCents] = useState(0);
@@ -77,12 +79,18 @@ export default function TodayScreen() {
               style={[
                 styles.glassIconButton,
                 {
-                  backgroundColor: isDark ? 'rgba(30, 34, 40, 0.8)' : 'rgba(255, 255, 255, 0.72)',
-                  borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.9)',
+                  backgroundColor: isIOS
+                    ? (isDark ? colors.surfaceRaised : colors.surface)
+                    : withAlpha(colors.accentStrong, isDark ? 0.2 : 0.12),
+                  borderColor: isIOS
+                    ? withAlpha(colors.textMuted, isDark ? 0.2 : 0.18)
+                    : withAlpha(colors.accentStrong, isDark ? 0.28 : 0.18),
                   shadowColor: colors.shadow,
                 },
               ]}>
-              <MaterialIcons name="settings" size={20} color={colors.textPrimary} />
+              {isIOS
+                ? <IconSymbol name="slider.horizontal.3" size={18} color={colors.textPrimary} />
+                : <MaterialIcons name="settings" size={20} color={colors.textPrimary} />}
             </Pressable>
           </View>
 
@@ -160,7 +168,9 @@ export default function TodayScreen() {
           <View style={[styles.listStack, { backgroundColor: colors.surface, borderColor: withAlpha(colors.textMuted, 0.14) }]}>
             {recentExpenses.length === 0 ? (
               <View style={styles.emptyCard}>
-                <MaterialIcons name="receipt-long" size={20} color={colors.textMuted} />
+                {isIOS
+                  ? <IconSymbol name="tray.fill" size={20} color={colors.textMuted} />
+                  : <MaterialIcons name="receipt-long" size={20} color={colors.textMuted} />}
                 <ThemedText style={[styles.emptyTitle, { color: colors.textPrimary }]}>No transactions</ThemedText>
               </View>
             ) : (
@@ -195,10 +205,13 @@ export default function TodayScreen() {
               backgroundColor: withAlpha(colors.accentStrong, isDark ? 0.24 : 0.16),
               borderColor: withAlpha(colors.accentStrong, isDark ? 0.34 : 0.22),
               bottom: Math.max(insets.bottom, 10),
+              right: Platform.OS === 'ios' ? 16 : 20,
             },
             !isReady && styles.disabled,
           ]}>
-          <MaterialIcons name="add" size={20} color={colors.accentStrong} />
+          {isIOS
+            ? <IconSymbol name="plus" size={18} color={colors.accentStrong} />
+            : <MaterialIcons name="add" size={20} color={colors.accentStrong} />}
           <ThemedText style={[styles.addButtonText, { color: colors.accentStrong }]}>Add transaction</ThemedText>
         </Pressable>
       </View>
@@ -209,7 +222,11 @@ export default function TodayScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   screen: { flex: 1 },
-  content: { gap: 10, paddingHorizontal: 18, paddingTop: 12 },
+  content: {
+    gap: 12,
+    paddingHorizontal: Platform.OS === 'ios' ? 16 : 20,
+    paddingTop: Platform.OS === 'ios' ? 8 : 14,
+  },
   headerRow: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -222,20 +239,21 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   title: {
-    fontSize: 31,
-    fontWeight: '800',
-    letterSpacing: -0.7,
+    fontSize: Platform.OS === 'ios' ? 34 : 30,
+    fontWeight: Platform.OS === 'ios' ? '700' : '800',
+    letterSpacing: Platform.OS === 'ios' ? -0.4 : -0.7,
   },
   glassIconButton: {
     alignItems: 'center',
-    borderRadius: 999,
+    borderRadius: Platform.OS === 'ios' ? 14 : 999,
     borderWidth: 1,
-    height: 46,
+    height: Platform.OS === 'ios' ? 36 : 46,
     justifyContent: 'center',
-    shadowOpacity: 0.1,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    width: 46,
+    shadowOpacity: Platform.OS === 'ios' ? 0.08 : 0,
+    shadowRadius: Platform.OS === 'ios' ? 10 : 0,
+    shadowOffset: { width: 0, height: 6 },
+    width: Platform.OS === 'ios' ? 36 : 46,
+    elevation: Platform.OS === 'ios' ? 0 : 1,
   },
   filterRow: {
     flexDirection: 'row',
@@ -243,10 +261,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   filterChip: {
-    borderRadius: 999,
+    borderRadius: Platform.OS === 'ios' ? 10 : 20,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: Platform.OS === 'ios' ? 11 : 12,
+    paddingVertical: Platform.OS === 'ios' ? 7 : 8,
   },
   filterChipText: {
     fontSize: 13,
@@ -287,7 +305,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   summaryCard: {
-    borderRadius: 18,
+    borderRadius: Platform.OS === 'ios' ? 14 : 18,
     borderWidth: 1,
     gap: 4,
     minWidth: '48%',
@@ -313,7 +331,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   listStack: {
-    borderRadius: 22,
+    borderRadius: Platform.OS === 'ios' ? 14 : 22,
     borderWidth: 1,
     overflow: 'hidden',
     marginTop: 2,
@@ -335,13 +353,13 @@ const styles = StyleSheet.create({
   },
   addButton: {
     alignItems: 'center',
-    alignSelf: 'center',
-    borderRadius: 999,
+    alignSelf: 'flex-end',
+    borderRadius: Platform.OS === 'ios' ? 16 : 999,
     borderWidth: 1,
     flexDirection: 'row',
     gap: 8,
-    minHeight: 54,
-    paddingHorizontal: 18,
+    minHeight: Platform.OS === 'ios' ? 46 : 54,
+    paddingHorizontal: Platform.OS === 'ios' ? 14 : 18,
     position: 'absolute',
   },
   addButtonText: {
