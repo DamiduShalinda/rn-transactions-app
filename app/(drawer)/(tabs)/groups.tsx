@@ -70,8 +70,8 @@ export default function GroupsScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}> 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <View style={styles.topBar}>
         <View style={styles.header}>
           <DrawerMenuButton />
           <View>
@@ -79,6 +79,9 @@ export default function GroupsScreen() {
             <ThemedText style={[styles.subtitle, { color: colors.textSecondary }]}>Trips, couples, roommates, and family spaces</ThemedText>
           </View>
         </View>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Button label="Add Group" onPress={() => setAddGroupVisible(true)} />
 
         {groups.map((group) => (
@@ -149,6 +152,11 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 16,
     paddingBottom: 200,
+  },
+  topBar: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 4,
   },
   header: {
     alignItems: 'center',

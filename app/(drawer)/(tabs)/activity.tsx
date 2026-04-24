@@ -1,7 +1,9 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ScrollView, SectionList, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, SectionList, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -30,6 +32,8 @@ export default function ActivityScreen() {
   const params = useLocalSearchParams<{ budgetId?: string }>();
   const { filters, setFilters, resetFilters } = useActivityFilterStore();
   const [sheetVisible, setSheetVisible] = useState(false);
+  const [isIosDatePickerVisible, setIosDatePickerVisible] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
 
   const { data: expenses = [] } = useLiveQuery(expensesQuery());
   const { data: allocations = [] } = useLiveQuery(expenseAllocationsQuery());
@@ -43,6 +47,58 @@ export default function ActivityScreen() {
     }
   }, [params.budgetId, setFilters]);
 
+  function applyDateFilter(date: Date) {
+    const start = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    const end = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999).getTime();
+    setSelectedDate(date);
+    setFilters({
+      quick: 'all',
+      dateFrom: start,
+      dateTo: end,
+    });
+  }
+
+  function onDateChange(event: DateTimePickerEvent, date?: Date) {
+    if (Platform.OS === 'ios') {
+      if (event.type === 'dismissed') {
+        setIosDatePickerVisible(false);
+        return;
+      }
+      if (date) {
+        applyDateFilter(date);
+      }
+      return;
+    }
+
+    if (event.type === 'set' && date) {
+      applyDateFilter(date);
+    }
+  }
+
+  function openDatePicker() {
+    const initial = selectedDate ?? new Date();
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value: initial,
+        mode: 'date',
+        maximumDate: new Date(),
+        onChange: onDateChange,
+      });
+      return;
+    }
+
+    setIosDatePickerVisible((prev) => !prev);
+  }
+
+  function clearDateFilter() {
+    setSelectedDate(null);
+    setFilters({ dateFrom: undefined, dateTo: undefined });
+  }
+
+  const dateLabel = selectedDate
+    ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(selectedDate)
+    : 'Pick Date';
+
   const filtered = useMemo(
     () => filterExpenses(expenses, allocations, filters),
     [allocations, expenses, filters],
@@ -51,7 +107,17 @@ export default function ActivityScreen() {
   const sections = useMemo(() => groupByDate(filtered), [filtered]);
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}> 
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <View style={styles.topBar}>
+        <View style={styles.titleRow}>
+          <DrawerMenuButton />
+          <View>
+            <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Activity</ThemedText>
+            <ThemedText style={[styles.subtitle, { color: colors.textSecondary }]}>Track where your money went</ThemedText>
+          </View>
+        </View>
+      </View>
+
       <SectionList
         sections={sections}
         keyExtractor={(item) => item.id}
@@ -59,63 +125,50 @@ export default function ActivityScreen() {
         stickySectionHeadersEnabled
         ListHeaderComponent={
           <View style={styles.headerStack}>
-            <View style={styles.titleRow}>
-              <DrawerMenuButton />
-              <View>
-                <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Activity</ThemedText>
-                <ThemedText style={[styles.subtitle, { color: colors.textSecondary }]}>Track where your money went</ThemedText>
-              </View>
+            <View style={styles.searchRow}>
+              <TextInput
+                value={filters.search ?? ''}
+                onChangeText={(search) => setFilters({ search })}
+                placeholder="Search merchant or note"
+                placeholderTextColor={colors.textMuted}
+                style={[styles.search, { color: colors.textPrimary, backgroundColor: colors.surface, borderColor: colors.border }]}
+              />
+              <Pressable
+                onPress={() => setSheetVisible(true)}
+                style={[styles.filterButton, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
+                <MaterialIcons name="tune" size={20} color={colors.textPrimary} />
+              </Pressable>
             </View>
 
-            <TextInput
-              value={filters.search ?? ''}
-              onChangeText={(search) => setFilters({ search })}
-              placeholder="Search merchant or note"
-              placeholderTextColor={colors.textMuted}
-              style={[styles.search, { color: colors.textPrimary, backgroundColor: colors.surface, borderColor: colors.border }]}
-            />
-
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-              {quickFilters.map((filter) => (
+            <View style={styles.filterSection}>
+              <ThemedText style={[styles.filterLabel, { color: colors.textSecondary }]}>Time</ThemedText>
+              <View style={styles.chips}>
+                {quickFilters.map((filter) => (
+                  <FilterChip
+                    key={filter.key}
+                    label={filter.label}
+                    selected={(filters.quick ?? 'all') === filter.key}
+                    onPress={() => setFilters({ quick: filter.key })}
+                  />
+                ))}
                 <FilterChip
-                  key={filter.key}
-                  label={filter.label}
-                  selected={(filters.quick ?? 'all') === filter.key}
-                  onPress={() => setFilters({ quick: filter.key })}
-                />
-              ))}
-              <FilterChip
-                label="Paid"
-                selected={filters.paymentStatus === 'paid'}
-                onPress={() => setFilters({ paymentStatus: filters.paymentStatus === 'paid' ? 'all' : 'paid' })}
-              />
-              <FilterChip
-                label="Unpaid"
-                selected={filters.paymentStatus === 'unpaid'}
-                onPress={() => setFilters({ paymentStatus: filters.paymentStatus === 'unpaid' ? 'all' : 'unpaid' })}
-              />
-              <FilterChip
-                label="Shared"
-                selected={filters.type === 'shared'}
-                onPress={() => setFilters({ type: filters.type === 'shared' ? 'all' : 'shared' })}
-              />
-              {budgets.slice(0, 4).map((budget) => (
-                <FilterChip
-                  key={budget.id}
-                  label={budget.name}
-                  selected={filters.budgetIds?.includes(budget.id) ?? false}
+                  label={dateLabel}
+                  selected={Boolean(selectedDate)}
                   onPress={() => {
-                    const selected = filters.budgetIds ?? [];
-                    const next = selected.includes(budget.id)
-                      ? selected.filter((id) => id !== budget.id)
-                      : [...selected, budget.id];
-                    setFilters({ budgetIds: next });
+                    setSheetVisible(true);
+                    setIosDatePickerVisible(true);
                   }}
                 />
-              ))}
-            </ScrollView>
-
-            <Button label="Advanced Filters" variant="secondary" onPress={() => setSheetVisible(true)} />
+                <FilterChip
+                  label="Custom"
+                  selected={false}
+                  onPress={() => {
+                    setSheetVisible(true);
+                    setIosDatePickerVisible(true);
+                  }}
+                />
+              </View>
+            </View>
           </View>
         }
         renderSectionHeader={({ section }) => (
@@ -156,11 +209,27 @@ export default function ActivityScreen() {
             <View style={styles.chips}>
               <FilterChip label="All Dates" selected={!filters.dateFrom && !filters.dateTo} onPress={() => setFilters({ dateFrom: undefined, dateTo: undefined })} />
               <FilterChip
+                label="Today"
+                selected={Boolean(filters.dateFrom && filters.dateTo && selectedDate)}
+                onPress={() => applyDateFilter(new Date())}
+              />
+              <FilterChip
                 label="Last 30 days"
                 selected={typeof filters.dateFrom === 'number'}
                 onPress={() => setFilters({ dateFrom: Date.now() - (30 * 24 * 3600 * 1000), dateTo: Date.now() })}
               />
+              <FilterChip label="Custom Date" selected={isIosDatePickerVisible} onPress={openDatePicker} />
+              <FilterChip label="Clear Date" selected={false} onPress={clearDateFilter} />
             </View>
+            {Platform.OS === 'ios' && isIosDatePickerVisible ? (
+              <DateTimePicker
+                value={selectedDate ?? new Date()}
+                mode="date"
+                display="inline"
+                maximumDate={new Date()}
+                onChange={onDateChange}
+              />
+            ) : null}
           </Card>
 
           <Card>
@@ -258,9 +327,26 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 220,
   },
+  topBar: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
   headerStack: {
     gap: 10,
     marginBottom: 4,
+  },
+  searchRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  filterSection: {
+    gap: 6,
+  },
+  filterLabel: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   titleRow: {
     alignItems: 'center',
@@ -277,11 +363,20 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   search: {
+    flex: 1,
     borderRadius: 14,
     borderWidth: 1,
     fontSize: 16,
     minHeight: 50,
     paddingHorizontal: 14,
+  },
+  filterButton: {
+    alignItems: 'center',
+    borderRadius: 14,
+    borderWidth: 1,
+    height: 50,
+    justifyContent: 'center',
+    width: 50,
   },
   chips: {
     flexDirection: 'row',

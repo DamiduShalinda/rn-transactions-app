@@ -49,8 +49,8 @@ export default function HomeScreen() {
     .slice(0, 5);
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}> 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <View style={styles.topBar}>
         <View style={styles.headerRow}>
           <DrawerMenuButton />
           <View style={styles.headerCopy}>
@@ -58,7 +58,9 @@ export default function HomeScreen() {
             <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Home</ThemedText>
           </View>
         </View>
+      </View>
 
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Card>
           <ThemedText style={[styles.cardLabel, { color: colors.textSecondary }]}>Today spending</ThemedText>
           <ThemedText style={[styles.heroAmount, { color: colors.textPrimary }]}>{formatMoney(todaySpent)}</ThemedText>
@@ -123,6 +125,11 @@ const styles = StyleSheet.create({
     gap: 14,
     padding: 16,
     paddingBottom: 220,
+  },
+  topBar: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 4,
   },
   headerRow: {
     alignItems: 'center',

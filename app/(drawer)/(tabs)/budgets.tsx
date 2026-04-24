@@ -23,15 +23,18 @@ export default function BudgetsScreen() {
   const { data: allocations = [] } = useLiveQuery(expenseAllocationsQuery());
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}> 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}> 
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <View style={styles.topBar}>
+        <View style={styles.header}>
           <DrawerMenuButton />
           <View>
             <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Budgets</ThemedText>
             <ThemedText style={[styles.subtitle, { color: colors.textSecondary }]}>Track limits and remaining amounts</ThemedText>
           </View>
         </View>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Button label="Add Budget" onPress={() => setAddBudgetVisible(true)} />
 
         {budgets.map((budget) => {
@@ -86,6 +89,11 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 16,
     paddingBottom: 200,
+  },
+  topBar: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 4,
   },
   header: {
     alignItems: 'center',

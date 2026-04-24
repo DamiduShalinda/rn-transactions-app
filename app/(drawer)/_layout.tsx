@@ -1,5 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { usePathname, useRouter } from 'expo-router';
 import { Drawer } from 'expo-router/drawer';
+import { DrawerContentScrollView, DrawerItem, type DrawerContentComponentProps } from '@react-navigation/drawer';
 
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 
@@ -21,7 +23,8 @@ export default function DrawerLayout() {
           fontSize: 16,
           fontWeight: '600',
         },
-      }}>
+      }}
+      drawerContent={(props) => <AppDrawerContent {...props} />}>
       <Drawer.Screen
         name="(tabs)"
         options={{
@@ -31,22 +34,53 @@ export default function DrawerLayout() {
           drawerIcon: ({ color, size }) => <MaterialIcons name="home-filled" color={color} size={size} />,
         }}
       />
-      <Drawer.Screen
-        name="(tabs)/settings"
-        options={{
-          headerShown: false,
-          title: 'Settings',
-          drawerIcon: ({ color, size }) => <MaterialIcons name="settings" color={color} size={size} />,
-        }}
-      />
-      <Drawer.Screen
-        name="(tabs)/categories"
-        options={{
-          headerShown: false,
-          title: 'Categories',
-          drawerIcon: ({ color, size }) => <MaterialIcons name="category" color={color} size={size} />,
-        }}
-      />
     </Drawer>
+  );
+}
+
+function AppDrawerContent(props: DrawerContentComponentProps) {
+  const { colors } = useBudgetTheme();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const isHome = pathname === '/' || pathname.startsWith('/activity') || pathname.startsWith('/groups') || pathname.startsWith('/budgets');
+  const isSettings = pathname.startsWith('/settings');
+  const isCategories = pathname.startsWith('/categories');
+
+  function openRoute(route: '/' | '/settings' | '/categories') {
+    props.navigation.closeDrawer();
+    router.push(route);
+  }
+
+  return (
+    <DrawerContentScrollView
+      {...props}
+      contentContainerStyle={{ paddingTop: 8 }}
+      style={{ backgroundColor: colors.surface }}>
+      <DrawerItem
+        label="Home"
+        focused={isHome}
+        activeTintColor={colors.accentStrong}
+        inactiveTintColor={colors.textSecondary}
+        icon={({ color, size }) => <MaterialIcons name="home-filled" color={color} size={size} />}
+        onPress={() => openRoute('/')}
+      />
+      <DrawerItem
+        label="Settings"
+        focused={isSettings}
+        activeTintColor={colors.accentStrong}
+        inactiveTintColor={colors.textSecondary}
+        icon={({ color, size }) => <MaterialIcons name="settings" color={color} size={size} />}
+        onPress={() => openRoute('/settings')}
+      />
+      <DrawerItem
+        label="Categories"
+        focused={isCategories}
+        activeTintColor={colors.accentStrong}
+        inactiveTintColor={colors.textSecondary}
+        icon={({ color, size }) => <MaterialIcons name="category" color={color} size={size} />}
+        onPress={() => openRoute('/categories')}
+      />
+    </DrawerContentScrollView>
   );
 }
