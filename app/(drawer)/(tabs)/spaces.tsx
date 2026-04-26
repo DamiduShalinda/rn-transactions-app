@@ -117,7 +117,7 @@ export default function SpacesScreen() {
         ) : null}
       </ScrollView>
 
-      <BottomSheet isVisible={Boolean(selectedSpace)} onClose={() => setSelectedSpaceId(null)} snapPoints={['58%']}>
+      <BottomSheet isVisible={Boolean(selectedSpace)} onClose={() => setSelectedSpaceId(null)} fitToContent>
         {selectedSpace ? (
           <View style={styles.sheet}> 
             <ThemedText style={[styles.sheetTitle, { color: colors.textPrimary }]}>{selectedSpace.name}</ThemedText>

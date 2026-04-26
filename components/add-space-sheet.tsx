@@ -88,7 +88,7 @@ export function AddSpaceSheet({ isVisible, onClose }: AddSpaceSheetProps) {
 
   return (
     <>
-      <BottomSheet isVisible={isVisible} onClose={onClose} snapPoints={['40%', '75%']}>
+      <BottomSheet isVisible={isVisible} onClose={onClose} fitToContent keyboardBehavior="fillParent">
         <View style={styles.container}>
           <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Create Space</ThemedText>
 
@@ -175,7 +175,7 @@ export function AddSpaceSheet({ isVisible, onClose }: AddSpaceSheetProps) {
         </View>
       </BottomSheet>
 
-      <BottomSheet isVisible={stepSheet === 'members'} onClose={() => setStepSheet('none')} snapPoints={['45%']}>
+      <BottomSheet isVisible={stepSheet === 'members'} onClose={() => setStepSheet('none')} fitToContent>
         <View style={styles.stepContainer}>
           <ThemedText style={[styles.stepTitle, { color: colors.textPrimary }]}>Add members</ThemedText>
           <ThemedText style={[styles.stepHint, { color: colors.textSecondary }]}>Comma separated names</ThemedText>
@@ -196,7 +196,7 @@ export function AddSpaceSheet({ isVisible, onClose }: AddSpaceSheetProps) {
         </View>
       </BottomSheet>
 
-      <BottomSheet isVisible={stepSheet === 'budget'} onClose={() => setStepSheet('none')} snapPoints={['45%']}>
+      <BottomSheet isVisible={stepSheet === 'budget'} onClose={() => setStepSheet('none')} fitToContent>
         <View style={styles.stepContainer}>
           <ThemedText style={[styles.stepTitle, { color: colors.textPrimary }]}>Set budget limit</ThemedText>
           <ThemedText style={[styles.stepHint, { color: colors.textSecondary }]}>Enter monthly limit</ThemedText>

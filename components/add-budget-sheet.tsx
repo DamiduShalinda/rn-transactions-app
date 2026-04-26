@@ -89,7 +89,7 @@ export function AddBudgetSheet({ isVisible, onClose }: AddBudgetSheetProps) {
 
   return (
     <>
-      <BottomSheet isVisible={isVisible} onClose={onClose} snapPoints={['78%']}>
+      <BottomSheet isVisible={isVisible} onClose={onClose} fitToContent keyboardBehavior="fillParent">
         <View style={styles.container}>
           <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Add Budget</ThemedText>
 
@@ -143,7 +143,7 @@ export function AddBudgetSheet({ isVisible, onClose }: AddBudgetSheetProps) {
         </View>
       </BottomSheet>
 
-      <BottomSheet isVisible={isSelectSpaceOpen} onClose={() => setIsSelectSpaceOpen(false)} snapPoints={['45%']}>
+      <BottomSheet isVisible={isSelectSpaceOpen} onClose={() => setIsSelectSpaceOpen(false)} fitToContent>
         <View style={styles.selectSpaceContainer}>
           <ThemedText style={[styles.selectTitle, { color: colors.textPrimary }]}>Select Space</ThemedText>
           <Controller
