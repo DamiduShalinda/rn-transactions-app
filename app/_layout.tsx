@@ -1,7 +1,9 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { useFonts, Roboto_400Regular, Roboto_500Medium, Roboto_700Bold } from '@expo-google-fonts/roboto';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { Stack } from 'expo-router';
+import { SplashScreen, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -15,12 +17,29 @@ export const unstable_settings = {
   anchor: '(drawer)',
 };
 
+SplashScreen.preventAutoHideAsync();
+
 export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    Roboto_400Regular,
+    Roboto_500Medium,
+    Roboto_700Bold,
+  });
   const systemColorScheme = useColorScheme() ?? 'light';
   const { data = [] } = useLiveQuery(appPreferencesQuery());
   const themeMode = data[0]?.themeMode ?? 'system';
   const colorScheme = themeMode === 'system' ? systemColorScheme : themeMode;
   const palette = colorScheme === 'dark' ? budgetPalettes.dark : budgetPalettes.light;
+
+  useEffect(() => {
+    if (fontsLoaded) {
+      SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded]);
+
+  if (!fontsLoaded) {
+    return null;
+  }
 
   const theme = colorScheme === 'dark'
     ? {

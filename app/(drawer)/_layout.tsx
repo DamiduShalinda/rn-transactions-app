@@ -3,6 +3,7 @@ import { usePathname, useRouter } from 'expo-router';
 import { Drawer } from 'expo-router/drawer';
 import { DrawerContentScrollView, DrawerItem, type DrawerContentComponentProps } from '@react-navigation/drawer';
 
+import { typography } from '@/constants/typography';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 
 export default function DrawerLayout() {
@@ -20,8 +21,7 @@ export default function DrawerLayout() {
           width: 286,
         },
         drawerLabelStyle: {
-          fontSize: 16,
-          fontWeight: '600',
+          ...typography.bodyStrong,
         },
       }}
       drawerContent={(props) => <AppDrawerContent {...props} />}>

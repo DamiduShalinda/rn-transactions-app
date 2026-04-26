@@ -140,7 +140,7 @@ export default function SettingsTextSizeScreen() {
           disabled={!hasChanges}
           style={[
             styles.confirmButton,
-            { backgroundColor: hasChanges ? colors.textPrimary : colors.surface, borderColor: hasChanges ? colors.textPrimary : colors.border },
+            { backgroundColor: hasChanges ? colors.primaryButton : colors.surface, borderColor: hasChanges ? colors.primaryButton : colors.border },
             !hasChanges && styles.confirmButtonDisabled,
           ]}>
           <ThemedText style={[styles.confirmButtonText, { color: hasChanges ? '#FFFFFF' : colors.textMuted }]}>

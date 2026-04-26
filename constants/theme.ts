@@ -24,24 +24,30 @@ export const Colors = {
 
 export const Fonts = Platform.select({
   ios: {
-    sans: 'system-ui',
-    serif: 'ui-serif',
-    rounded: 'ui-rounded',
+    sans: 'Roboto_400Regular',
+    serif: 'Roboto_400Regular',
+    rounded: 'Roboto_400Regular',
     mono: 'ui-monospace',
   },
   default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
+    sans: 'Roboto_400Regular',
+    serif: 'Roboto_400Regular',
+    rounded: 'Roboto_400Regular',
     mono: 'monospace',
   },
   web: {
-    sans: "'Avenir Next', 'Segoe UI', sans-serif",
-    serif: "Georgia, 'Times New Roman', serif",
-    rounded: "'Avenir Next', 'SF Pro Rounded', sans-serif",
+    sans: "'Roboto', 'Segoe UI', sans-serif",
+    serif: "'Roboto', 'Segoe UI', sans-serif",
+    rounded: "'Roboto', 'Segoe UI', sans-serif",
     mono: "SFMono-Regular, Menlo, Monaco, Consolas, monospace",
   },
 });
+
+export const RobotoFonts = {
+  regular: 'Roboto_400Regular',
+  medium: 'Roboto_500Medium',
+  bold: 'Roboto_700Bold',
+} as const;
 
 export const textScaleLabels: Record<TextScale, string> = {
   smaller: 'Smaller',

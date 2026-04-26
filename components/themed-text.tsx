@@ -1,14 +1,38 @@
 import { StyleSheet, Text, type TextProps, type TextStyle } from 'react-native';
 
 import { useAppPreferences } from '@/components/app-preferences-provider';
-import { Colors, Fonts, scaleValue } from '@/constants/theme';
+import { Colors, RobotoFonts, scaleValue } from '@/constants/theme';
+import { typography, type TypographyVariant } from '@/constants/typography';
 import { useThemeColor } from '@/hooks/use-theme-color';
 
 export type ThemedTextProps = TextProps & {
   lightColor?: string;
   darkColor?: string;
-  type?: 'default' | 'title' | 'defaultSemiBold' | 'subtitle' | 'link';
+  type?: TypographyVariant | 'title' | 'default' | 'defaultSemiBold' | 'subtitle' | 'link';
 };
+
+function resolveRobotoFontFamily(weight: TextStyle['fontWeight']) {
+  if (weight === undefined) {
+    return RobotoFonts.regular;
+  }
+
+  const parsed = typeof weight === 'string' ? Number.parseInt(weight, 10) : weight;
+  const numericWeight = typeof parsed === 'number' && Number.isFinite(parsed)
+    ? parsed
+    : weight === 'bold'
+      ? 700
+      : weight === 'normal'
+        ? 400
+        : 400;
+
+  if (numericWeight >= 700) {
+    return RobotoFonts.bold;
+  }
+  if (numericWeight >= 500) {
+    return RobotoFonts.medium;
+  }
+  return RobotoFonts.regular;
+}
 
 export function ThemedText({
   style,
@@ -30,30 +54,36 @@ export function ThemedText({
       }
     : undefined;
 
-  const baseStyle =
+  const normalizedType: TypographyVariant =
     type === 'default'
-      ? styles.default
-      : type === 'title'
-        ? styles.title
-        : type === 'defaultSemiBold'
-          ? styles.defaultSemiBold
+      ? 'body'
+      : type === 'defaultSemiBold'
+        ? 'bodyStrong'
+        : type === 'title'
+          ? 'screenTitle'
           : type === 'subtitle'
-            ? styles.subtitle
-            : styles.link;
+            ? 'sectionTitle'
+            : type === 'link'
+              ? 'body'
+              : type;
+  const baseStyle = typography[normalizedType];
 
   const scaledBaseStyle: TextStyle = {
     ...baseStyle,
     fontSize: scaleValue(baseStyle.fontSize, textScale),
-    lineHeight: scaleValue(('lineHeight' in baseStyle ? baseStyle.lineHeight : undefined) as number | undefined, textScale),
-    letterSpacing: scaleValue((baseStyle as TextStyle).letterSpacing, textScale),
+    lineHeight: scaleValue(baseStyle.lineHeight, textScale),
+    letterSpacing: scaleValue(baseStyle.letterSpacing, textScale),
   };
+  const resolvedFontFamily = resolveRobotoFontFamily(scaledStyle?.fontWeight ?? scaledBaseStyle.fontWeight);
 
   return (
     <Text
       style={[
         { color },
         scaledBaseStyle,
+        type === 'link' ? styles.link : null,
         scaledStyle,
+        { fontFamily: resolvedFontFamily },
       ]}
       {...rest}
     />
@@ -61,32 +91,7 @@ export function ThemedText({
 }
 
 const styles = StyleSheet.create({
-  default: {
-    fontFamily: Fonts.rounded,
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  defaultSemiBold: {
-    fontFamily: Fonts.rounded,
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '600',
-  },
-  title: {
-    fontFamily: Fonts.rounded,
-    fontSize: 32,
-    fontWeight: 'bold',
-    lineHeight: 32,
-  },
-  subtitle: {
-    fontFamily: Fonts.rounded,
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
   link: {
-    fontFamily: Fonts.rounded,
-    lineHeight: 30,
-    fontSize: 16,
     color: Colors.light.tint,
   },
 });

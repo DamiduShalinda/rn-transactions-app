@@ -1,10 +1,13 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { Ionicons } from '@expo/vector-icons';
+import AntDesign from '@expo/vector-icons/AntDesign';
+import Foundation from '@expo/vector-icons/Foundation';
 import { Tabs } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddExpenseSheet } from '@/components/add-expense-sheet';
 import { HapticTab } from '@/components/haptic-tab';
+import { typography } from '@/constants/typography';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 
 export default function TabLayout() {
@@ -29,7 +32,7 @@ export default function TabLayout() {
             paddingTop: 8,
           },
           tabBarLabelStyle: {
-            fontSize: 12,
+            ...typography.caption,
             fontWeight: '700',
           },
         }}>
@@ -37,28 +40,44 @@ export default function TabLayout() {
           name="index"
           options={{
             title: 'Home',
-            tabBarIcon: ({ color }) => <MaterialIcons name="home-filled" size={22} color={color} />,
+            tabBarIcon: ({ color, focused }) => (
+              <View style={[styles.iconPill, focused ? { backgroundColor: colors.mint } : styles.iconPillInactive]}>
+                <Foundation name="home" size={22} color={color} />
+              </View>
+            ),
           }}
         />
         <Tabs.Screen
           name="activity"
           options={{
             title: 'Activity',
-            tabBarIcon: ({ color }) => <MaterialIcons name="history" size={22} color={color} />,
+            tabBarIcon: ({ color, focused }) => (
+              <View style={[styles.iconPill, focused ? { backgroundColor: colors.mint } : styles.iconPillInactive]}>
+                <AntDesign name="history" size={20} color={color} />
+              </View>
+            ),
           }}
         />
         <Tabs.Screen
           name="spaces"
           options={{
             title: 'Spaces',
-            tabBarIcon: ({ color }) => <MaterialIcons name="groups" size={22} color={color} />,
+            tabBarIcon: ({ color, focused }) => (
+              <View style={[styles.iconPill, focused ? { backgroundColor: colors.mint } : styles.iconPillInactive]}>
+                <Ionicons name="people" size={22} color={color} />
+              </View>
+            ),
           }}
         />
         <Tabs.Screen
           name="budgets"
           options={{
             title: 'Budgets',
-            tabBarIcon: ({ color }) => <MaterialIcons name="savings" size={22} color={color} />,
+            tabBarIcon: ({ color, focused }) => (
+              <View style={[styles.iconPill, focused ? { backgroundColor: colors.border } : styles.iconPillInactive]}>
+                <Ionicons name="wallet" size={22} color={color} />
+              </View>
+            ),
           }}
         />
         <Tabs.Screen
@@ -83,5 +102,16 @@ export default function TabLayout() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  iconPill: {
+    alignItems: 'center',
+    borderRadius: 999,
+    justifyContent: 'center',
+    minHeight: 28,
+    minWidth: 56,
+    paddingHorizontal: 10,
+  },
+  iconPillInactive: {
+    backgroundColor: 'transparent',
   },
 });

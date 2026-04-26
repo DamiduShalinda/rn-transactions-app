@@ -15,10 +15,10 @@ export function Button({ label, onPress, variant = 'primary', disabled = false, 
   const { colors } = useBudgetTheme();
 
   const backgroundColor =
-    variant === 'primary' ? colors.accentStrong : variant === 'secondary' ? colors.surface : 'transparent';
-  const borderColor = variant === 'ghost' ? 'transparent' : variant === 'primary' ? colors.accentStrong : colors.border;
+    variant === 'primary' ? colors.primaryButton : variant === 'secondary' ? colors.surface : 'transparent';
+  const borderColor = variant === 'ghost' ? 'transparent' : variant === 'primary' ? colors.primaryButton : colors.border;
   const textColor =
-    variant === 'primary' ? colors.white : variant === 'ghost' ? colors.accentStrong : colors.textPrimary;
+    variant === 'primary' ? colors.white : variant === 'ghost' ? colors.primaryButton : colors.textPrimary;
 
   return (
     <Pressable
@@ -33,7 +33,7 @@ export function Button({ label, onPress, variant = 'primary', disabled = false, 
         },
         style,
       ]}>
-      <ThemedText style={[styles.label, { color: textColor }]}>{label}</ThemedText>
+      <ThemedText type="button" style={[styles.label, { color: textColor }]}>{label}</ThemedText>
     </Pressable>
   );
 }
@@ -48,7 +48,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
   },
   label: {
-    fontSize: 17,
-    fontWeight: '700',
+    letterSpacing: -0.2,
   },
 });

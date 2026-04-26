@@ -92,7 +92,7 @@ export default function HomeScreen() {
 
         <View style={[styles.separator, { backgroundColor: colors.border }]} />
 
-        <Pressable onPress={openAddExpense} style={[styles.ctaBlock, { backgroundColor: colors.accentStrong }]}>
+        <Pressable onPress={openAddExpense} style={[styles.ctaBlock, { backgroundColor: colors.primaryButton }]}>
           <ThemedText style={[styles.ctaText, { color: colors.white }]}>+ Add Expense</ThemedText>
         </Pressable>
 
