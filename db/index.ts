@@ -193,12 +193,12 @@ function ensurePreferencesRow() {
 }
 
 const defaultCategories = [
-  { id: 'cat_food', name: 'Food', icon: 'utensils-crossed', color: '#7D9A7D' },
-  { id: 'cat_transport', name: 'Transport', icon: 'bus', color: '#6D8DA3' },
-  { id: 'cat_bills', name: 'Bills', icon: 'receipt-text', color: '#8A8E7A' },
-  { id: 'cat_shopping', name: 'Shopping', icon: 'shopping-bag', color: '#9B8A7A' },
-  { id: 'cat_health', name: 'Health', icon: 'heart-pulse', color: '#8F7F7F' },
-  { id: 'cat_other', name: 'Other', icon: 'circle-help', color: '#7D858F' },
+  { id: 'cat_food', name: 'Food', icon: '🍔', color: '#7D9A7D' },
+  { id: 'cat_transport', name: 'Transport', icon: '🚌', color: '#6D8DA3' },
+  { id: 'cat_bills', name: 'Bills', icon: '🧾', color: '#8A8E7A' },
+  { id: 'cat_shopping', name: 'Shopping', icon: '🛍️', color: '#9B8A7A' },
+  { id: 'cat_health', name: 'Health', icon: '❤️', color: '#8F7F7F' },
+  { id: 'cat_other', name: 'Other', icon: '🧩', color: '#7D858F' },
 ];
 
 function seedDefaults() {
@@ -227,6 +227,16 @@ function seedDefaults() {
   });
 }
 
+function normalizeDefaultCategoryEmojis() {
+  defaultCategories.forEach((category) => {
+    expoDb.execSync(`
+      UPDATE categories
+      SET icon = '${category.icon}'
+      WHERE id = '${category.id}' AND is_default = 1;
+    `);
+  });
+}
+
 function ensureDatabaseSchema() {
   const version = currentSchemaVersion();
   if (version < SCHEMA_VERSION) {
@@ -237,6 +247,7 @@ function ensureDatabaseSchema() {
 }
 
 ensureDatabaseSchema();
+normalizeDefaultCategoryEmojis();
 
 export const db = drizzle(expoDb);
 

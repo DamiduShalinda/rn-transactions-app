@@ -14,7 +14,7 @@ import {
   UtensilsCrossed,
   Wallet,
 } from 'lucide-react-native';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 const iconMap: Record<string, LucideIcon> = {
   'utensils-crossed': UtensilsCrossed,
@@ -33,6 +33,11 @@ const iconMap: Record<string, LucideIcon> = {
 };
 
 export const availableCategoryIcons = Object.keys(iconMap);
+export const availableCategoryEmojis = [
+  '🍔', '🥗', '☕', '🛒', '🧾', '💡', '🏠', '🚗', '🚌', '✈️',
+  '⛽', '💊', '🏥', '🎁', '🎬', '🎉', '📚', '💼', '💳', '💰',
+  '🐶', '👶', '🧳', '🏖️', '🎮', '🧩', '📦', '🛠️', '🍷', '🍕',
+];
 
 type CategoryIconProps = {
   icon: string;
@@ -40,11 +45,13 @@ type CategoryIconProps = {
 };
 
 export function CategoryIcon({ icon, color }: CategoryIconProps) {
-  const Icon = iconMap[icon] ?? CircleHelp;
+  const Icon = iconMap[icon];
 
   return (
     <View style={[styles.box, { backgroundColor: `${color}20` }]}> 
-      <Icon size={18} color={color} />
+      {Icon
+        ? <Icon size={18} color={color} />
+        : <Text style={styles.emoji}>{icon || '🧩'}</Text>}
     </View>
   );
 }
@@ -56,5 +63,9 @@ const styles = StyleSheet.create({
     height: 36,
     justifyContent: 'center',
     width: 36,
+  },
+  emoji: {
+    fontSize: 18,
+    lineHeight: 22,
   },
 });

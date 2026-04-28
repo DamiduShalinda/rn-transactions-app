@@ -1,8 +1,9 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Stack, router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAppPreferences } from '@/components/app-preferences-provider';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
 import { DrawerMenuButton } from '@/components/ui/drawer-menu-button';
@@ -17,6 +18,12 @@ const settingsItems = [
 
 export default function SettingsScreen() {
   const { colors } = useBudgetTheme();
+  const { themeMode, setThemeMode } = useAppPreferences();
+  const isDarkMode = themeMode === 'dark';
+
+  async function handleThemeToggle(nextValue: boolean) {
+    await setThemeMode(nextValue ? 'dark' : 'light');
+  }
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}> 
@@ -29,6 +36,23 @@ export default function SettingsScreen() {
             <ThemedText style={[styles.subtitle, { color: colors.textSecondary }]}>Preferences and backup controls</ThemedText>
           </View>
         </View>
+
+        <Card>
+          <View style={styles.row}>
+            <View style={styles.themeCopy}>
+              <ThemedText style={[styles.rowLabel, { color: colors.textPrimary }]}>Dark mode</ThemedText>
+              <ThemedText style={[styles.rowDescription, { color: colors.textSecondary }]}>
+                Switch between light and dark appearance
+              </ThemedText>
+            </View>
+            <Switch
+              value={isDarkMode}
+              onValueChange={handleThemeToggle}
+              thumbColor="#FFFFFF"
+              trackColor={{ false: colors.border, true: colors.primaryButton }}
+            />
+          </View>
+        </Card>
 
         <Card>
           {settingsItems.map((item, index) => (
@@ -77,5 +101,13 @@ const styles = StyleSheet.create({
   rowLabel: {
     fontSize: 17,
     fontWeight: '600',
+  },
+  rowDescription: {
+    fontSize: 14,
+    marginTop: 2,
+  },
+  themeCopy: {
+    flex: 1,
+    paddingRight: 12,
   },
 });

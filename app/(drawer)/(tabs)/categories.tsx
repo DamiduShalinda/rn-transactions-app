@@ -12,7 +12,7 @@ import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { BottomSheetInput } from '@/components/ui/bottom-sheet-text-input';
 import { Button } from '@/components/ui/button';
-import { availableCategoryIcons, CategoryIcon } from '@/components/ui/category-icon';
+import { availableCategoryEmojis, CategoryIcon } from '@/components/ui/category-icon';
 import { DrawerMenuButton } from '@/components/ui/drawer-menu-button';
 import { categoriesQuery, createCategory, deleteCategory, getCategoryUsageMap, updateCategory } from '@/db';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
@@ -33,13 +33,14 @@ export default function CategoriesScreen() {
 
   const [usageMap, setUsageMap] = useState<Map<string, number>>(new Map());
   const [isSheetVisible, setSheetVisible] = useState(false);
+  const [isEmojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
 
   const form = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       name: '',
-      icon: 'circle-help',
+      icon: '🧩',
       color: colorOptions[0],
     },
   });
@@ -62,9 +63,10 @@ export default function CategoriesScreen() {
     setEditingCategoryId(null);
     form.reset({
       name: '',
-      icon: 'circle-help',
+      icon: '🧩',
       color: colorOptions[0],
     });
+    setEmojiPickerOpen(false);
     setSheetVisible(true);
   }
 
@@ -75,6 +77,7 @@ export default function CategoriesScreen() {
       icon: category.icon,
       color: category.color,
     });
+    setEmojiPickerOpen(false);
     setSheetVisible(true);
   }
 
@@ -109,7 +112,7 @@ export default function CategoriesScreen() {
           <DrawerMenuButton />
           <View>
             <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Categories</ThemedText>
-            <ThemedText style={[styles.subtitle, { color: colors.textSecondary }]}>Add, edit, and delete categories with icons</ThemedText>
+            <ThemedText style={[styles.subtitle, { color: colors.textSecondary }]}>Add, edit, and delete categories with emojis</ThemedText>
           </View>
         </View>
 
@@ -178,29 +181,53 @@ export default function CategoriesScreen() {
           />
 
           <View style={[styles.sheetGroup, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Icon</ThemedText>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.iconRow}>
-              <Controller
-                control={form.control}
-                name="icon"
-                render={({ field: { value, onChange } }) => (
-                  <>
-                    {availableCategoryIcons.map((icon) => {
-                      const selected = value === icon;
-                      return (
-                        <Pressable
-                          key={icon}
-                          onPress={() => onChange(icon)}
-                          style={[styles.iconPick, { borderColor: selected ? colors.accentStrong : colors.border, backgroundColor: selected ? colors.mint : colors.surfaceRaised }]}
-                        >
-                          <CategoryIcon icon={icon} color={form.watch('color')} />
-                        </Pressable>
-                      );
-                    })}
-                  </>
-                )}
-              />
-            </ScrollView>
+            <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Emoji</ThemedText>
+            <Controller
+              control={form.control}
+              name="icon"
+              render={({ field: { value, onChange } }) => (
+                <Pressable
+                  onPress={() => setEmojiPickerOpen((open) => !open)}
+                  style={[styles.emojiSelector, { borderColor: colors.border, backgroundColor: colors.surfaceRaised }]}>
+                  <CategoryIcon icon={value} color={form.watch('color')} />
+                  <View style={styles.emojiCopy}>
+                    <ThemedText style={[styles.emojiValue, { color: colors.textPrimary }]}>{value}</ThemedText>
+                    <ThemedText style={[styles.emojiHint, { color: colors.textSecondary }]}>
+                      Tap to choose emoji
+                    </ThemedText>
+                  </View>
+                  <MaterialIcons name={isEmojiPickerOpen ? 'expand-less' : 'expand-more'} size={20} color={colors.textMuted} />
+                </Pressable>
+              )}
+            />
+
+            {isEmojiPickerOpen ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.iconRow}>
+                <Controller
+                  control={form.control}
+                  name="icon"
+                  render={({ field: { value, onChange } }) => (
+                    <>
+                      {availableCategoryEmojis.map((emoji) => {
+                        const selected = value === emoji;
+                        return (
+                          <Pressable
+                            key={emoji}
+                            onPress={() => {
+                              onChange(emoji);
+                              setEmojiPickerOpen(false);
+                            }}
+                            style={[styles.iconPick, { borderColor: selected ? colors.accentStrong : colors.border, backgroundColor: selected ? colors.mint : colors.surfaceRaised }]}
+                          >
+                            <ThemedText style={styles.emojiOption}>{emoji}</ThemedText>
+                          </Pressable>
+                        );
+                      })}
+                    </>
+                  )}
+                />
+              </ScrollView>
+            ) : null}
           </View>
 
           <View style={[styles.sheetGroup, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -335,10 +362,39 @@ const styles = StyleSheet.create({
   iconRow: {
     gap: 8,
   },
-  iconPick: {
+  emojiSelector: {
+    alignItems: 'center',
     borderRadius: 12,
     borderWidth: 1,
-    padding: 8,
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  emojiCopy: {
+    flex: 1,
+  },
+  emojiValue: {
+    fontSize: 20,
+    fontWeight: '700',
+    lineHeight: 24,
+  },
+  emojiHint: {
+    fontSize: 13,
+    marginTop: 2,
+  },
+  iconPick: {
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minWidth: 44,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  emojiOption: {
+    fontSize: 22,
+    lineHeight: 26,
   },
   colorGrid: {
     flexDirection: 'row',

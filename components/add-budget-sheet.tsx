@@ -88,91 +88,98 @@ export function AddBudgetSheet({ isVisible, onClose }: AddBudgetSheetProps) {
   }
 
   return (
-    <>
-      <BottomSheet isVisible={isVisible} onClose={onClose} fitToContent keyboardBehavior="fillParent">
-        <View style={styles.container}>
-          <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Add Budget</ThemedText>
+    <BottomSheet isVisible={isVisible} onClose={onClose} fitToContent keyboardBehavior="fillParent">
+      <View style={styles.container}>
+        <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Add Budget</ThemedText>
 
-          <ThemedText style={[styles.inputLabel, { color: colors.textSecondary }]}>Budget name</ThemedText>
-          <Controller
-            control={form.control}
-            name="name"
-            render={({ field: { value, onChange } }) => (
-              <BottomSheetInput
-                value={value}
-                onChangeText={onChange}
-                placeholder="Budget name"
-                placeholderTextColor={colors.textMuted}
-                style={[styles.nameInput, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised }]}
-              />
-            )}
-          />
-
-          <ThemedText style={[styles.inputLabel, { color: colors.textSecondary }]}>Limit</ThemedText>
-          <Controller
-            control={form.control}
-            name="limit"
-            render={({ field: { value, onChange } }) => (
-              <BottomSheetInput
-                value={value}
-                onChangeText={onChange}
-                placeholder="Rs. 25,000"
-                keyboardType="decimal-pad"
-                placeholderTextColor={colors.textMuted}
-                style={[styles.limitInput, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised }]}
-              />
-            )}
-          />
-          {form.formState.errors.limit?.message ? (
-            <ThemedText style={[styles.errorText, { color: colors.textSecondary }]}>
-              {form.formState.errors.limit.message}
-            </ThemedText>
-          ) : null}
-
-          <View style={styles.belongsSection}>
-            <ThemedText style={[styles.inputLabel, { color: colors.textSecondary }]}>Belongs to</ThemedText>
-            <Pressable onPress={() => setIsSelectSpaceOpen(true)} style={styles.belongsRow}>
-              <ThemedText style={[styles.belongsValue, { color: colors.textPrimary }]}>{selectedSpaceName}</ThemedText>
-              <MaterialIcons name="chevron-right" size={18} color={colors.textMuted} />
-            </Pressable>
+        {isSelectSpaceOpen ? (
+          <View style={[styles.inlineSectionCard, { backgroundColor: colors.surfaceRaised }]}>
+            <View style={styles.inlineSectionHeader}>
+              <ThemedText style={[styles.inlineSectionTitle, { color: colors.textPrimary }]}>Select Space</ThemedText>
+              <Pressable onPress={() => setIsSelectSpaceOpen(false)}>
+                <MaterialIcons name="close" size={18} color={colors.textMuted} />
+              </Pressable>
+            </View>
+            <Controller
+              control={form.control}
+              name="spaceId"
+              render={({ field: { value, onChange } }) => (
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.spaceList}>
+                  {spaces.map((space) => {
+                    const isActive = value === space.id;
+                    return (
+                      <Pressable
+                        key={space.id}
+                        onPress={() => {
+                          onChange(space.id);
+                          setIsSelectSpaceOpen(false);
+                        }}
+                        style={[styles.spaceRow, { backgroundColor: isActive ? colors.mint : colors.surface }]}
+                      >
+                        <ThemedText style={[styles.spaceName, { color: colors.textPrimary }]}>{space.name}</ThemedText>
+                        {isActive ? <MaterialIcons name="check" size={18} color={colors.textPrimary} /> : null}
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            />
           </View>
+        ) : null}
 
-          <View style={[styles.footer, { borderTopColor: colors.border, backgroundColor: colors.surface }]}>
-            <Button label="Create Budget" onPress={form.handleSubmit(submit)} />
-          </View>
-        </View>
-      </BottomSheet>
+        <ThemedText style={[styles.inputLabel, { color: colors.textSecondary }]}>Budget name</ThemedText>
+        <Controller
+          control={form.control}
+          name="name"
+          render={({ field: { value, onChange } }) => (
+            <BottomSheetInput
+              value={value}
+              onChangeText={onChange}
+              placeholder="Budget name"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.nameInput, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised }]}
+            />
+          )}
+        />
 
-      <BottomSheet isVisible={isSelectSpaceOpen} onClose={() => setIsSelectSpaceOpen(false)} fitToContent>
-        <View style={styles.selectSpaceContainer}>
-          <ThemedText style={[styles.selectTitle, { color: colors.textPrimary }]}>Select Space</ThemedText>
-          <Controller
-            control={form.control}
-            name="spaceId"
-            render={({ field: { value, onChange } }) => (
-              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.spaceList}>
-                {spaces.map((space) => {
-                  const isActive = value === space.id;
-                  return (
-                    <Pressable
-                      key={space.id}
-                      onPress={() => {
-                        onChange(space.id);
-                        setIsSelectSpaceOpen(false);
-                      }}
-                      style={[styles.spaceRow, { backgroundColor: isActive ? colors.mint : colors.surfaceRaised }]}
-                    >
-                      <ThemedText style={[styles.spaceName, { color: colors.textPrimary }]}>{space.name}</ThemedText>
-                      {isActive ? <MaterialIcons name="check" size={18} color={colors.textPrimary} /> : null}
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            )}
-          />
+        <ThemedText style={[styles.inputLabel, { color: colors.textSecondary }]}>Limit</ThemedText>
+        <Controller
+          control={form.control}
+          name="limit"
+          render={({ field: { value, onChange } }) => (
+            <BottomSheetInput
+              value={value}
+              onChangeText={onChange}
+              placeholder="Rs. 25,000"
+              keyboardType="decimal-pad"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.limitInput, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised }]}
+            />
+          )}
+        />
+        {form.formState.errors.limit?.message ? (
+          <ThemedText style={[styles.errorText, { color: colors.textSecondary }]}>
+            {form.formState.errors.limit.message}
+          </ThemedText>
+        ) : null}
+
+        <View style={styles.belongsSection}>
+          <ThemedText style={[styles.inputLabel, { color: colors.textSecondary }]}>Belongs to</ThemedText>
+          <Pressable onPress={() => setIsSelectSpaceOpen((open) => !open)} style={styles.belongsRow}>
+            <ThemedText style={[styles.belongsValue, { color: colors.textPrimary }]}>{selectedSpaceName}</ThemedText>
+            <MaterialIcons
+              name={isSelectSpaceOpen ? 'expand-less' : 'chevron-right'}
+              size={18}
+              color={colors.textMuted}
+            />
+          </Pressable>
         </View>
-      </BottomSheet>
-    </>
+
+        <View style={[styles.footer, { borderTopColor: colors.border, backgroundColor: colors.surface }]}>
+          <Button label="Create Budget" onPress={form.handleSubmit(submit)} />
+        </View>
+      </View>
+    </BottomSheet>
   );
 }
 
@@ -226,13 +233,18 @@ const styles = StyleSheet.create({
     marginTop: 20,
     paddingTop: 14,
   },
-  selectSpaceContainer: {
+  inlineSectionCard: {
+    borderRadius: 14,
     gap: 10,
-    paddingBottom: 14,
-    paddingTop: 4,
+    padding: 12,
   },
-  selectTitle: {
-    fontSize: 24,
+  inlineSectionHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  inlineSectionTitle: {
+    fontSize: 22,
     fontWeight: '700',
   },
   spaceList: {

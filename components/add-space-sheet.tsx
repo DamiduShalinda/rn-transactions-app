@@ -35,11 +35,11 @@ type AddSpaceSheetProps = {
   onClose: () => void;
 };
 
-type StepSheet = 'none' | 'members' | 'budget';
+type InlineSection = 'members' | 'budget' | null;
 
 export function AddSpaceSheet({ isVisible, onClose }: AddSpaceSheetProps) {
   const { colors } = useBudgetTheme();
-  const [stepSheet, setStepSheet] = useState<StepSheet>('none');
+  const [inlineSection, setInlineSection] = useState<InlineSection>(null);
 
   const form = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -82,142 +82,156 @@ export function AddSpaceSheet({ isVisible, onClose }: AddSpaceSheetProps) {
       membersRaw: '',
       budgetLimitRaw: '',
     });
-    setStepSheet('none');
+    setInlineSection(null);
     onClose();
   }
 
+  function toggleInlineSection(section: Exclude<InlineSection, null>) {
+    setInlineSection((current) => (current === section ? null : section));
+  }
+
   return (
-    <>
-      <BottomSheet isVisible={isVisible} onClose={onClose} fitToContent keyboardBehavior="fillParent">
-        <View style={styles.container}>
-          <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Create Space</ThemedText>
+    <BottomSheet isVisible={isVisible} onClose={onClose} fitToContent keyboardBehavior="fillParent">
+      <View style={styles.container}>
+        <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Create Space</ThemedText>
 
-          <View style={styles.blockGap16}>
-            <ThemedText style={[styles.inputLabel, { color: colors.textSecondary }]}>Space name</ThemedText>
-            <Controller
-              control={form.control}
-              name="name"
-              render={({ field: { value, onChange } }) => (
-                <BottomSheetInput
-                  value={value}
-                  onChangeText={onChange}
-                  placeholder="Enter space name"
-                  placeholderTextColor={colors.textMuted}
-                  style={[styles.input, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised }]}
-                />
-              )}
-            />
-          </View>
+        <View style={styles.blockGap16}>
+          <ThemedText style={[styles.inputLabel, { color: colors.textSecondary }]}>Space name</ThemedText>
+          <Controller
+            control={form.control}
+            name="name"
+            render={({ field: { value, onChange } }) => (
+              <BottomSheetInput
+                value={value}
+                onChangeText={onChange}
+                placeholder="Enter space name"
+                placeholderTextColor={colors.textMuted}
+                style={[styles.input, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised }]}
+              />
+            )}
+          />
+        </View>
 
-          <View style={styles.blockGap12}>
-            <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Type</ThemedText>
-            <Controller
-              control={form.control}
-              name="type"
-              render={({ field: { value, onChange } }) => (
-                <View style={styles.pillsWrap}>
-                  {spaceTypes.map((item) => {
-                    const selected = value === item.type;
-                    return (
-                      <Pressable
-                        key={item.type}
-                        onPress={() => onChange(item.type)}
-                        style={[
-                          styles.typePill,
-                          {
-                            backgroundColor: selected ? colors.accentStrong : colors.surfaceRaised,
-                            borderColor: selected ? colors.accentStrong : colors.border,
-                          },
-                        ]}>
-                        <MaterialIcons
-                          name={item.icon}
-                          size={16}
-                          color={selected ? colors.white : colors.textSecondary}
-                        />
-                        <ThemedText style={[styles.typePillText, { color: selected ? colors.white : colors.textPrimary }]}>
-                          {item.label}
-                        </ThemedText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              )}
-            />
-          </View>
+        <View style={styles.blockGap12}>
+          <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Type</ThemedText>
+          <Controller
+            control={form.control}
+            name="type"
+            render={({ field: { value, onChange } }) => (
+              <View style={styles.pillsWrap}>
+                {spaceTypes.map((item) => {
+                  const selected = value === item.type;
+                  return (
+                    <Pressable
+                      key={item.type}
+                      onPress={() => onChange(item.type)}
+                      style={[
+                        styles.typePill,
+                        {
+                          backgroundColor: selected ? colors.accentStrong : colors.surfaceRaised,
+                          borderColor: selected ? colors.accentStrong : colors.border,
+                        },
+                      ]}>
+                      <MaterialIcons
+                        name={item.icon}
+                        size={16}
+                        color={selected ? colors.white : colors.textSecondary}
+                      />
+                      <ThemedText style={[styles.typePillText, { color: selected ? colors.white : colors.textPrimary }]}>
+                        {item.label}
+                      </ThemedText>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          />
+        </View>
 
-          <View style={styles.blockGap12}>
-            <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Optional Settings</ThemedText>
+        <View style={styles.blockGap12}>
+          <ThemedText style={[styles.sectionTitle, { color: colors.textPrimary }]}>Optional Settings</ThemedText>
 
-            <Pressable onPress={() => setStepSheet('members')} style={[styles.optionRow, { backgroundColor: colors.surfaceRaised }]}>
+          {inlineSection === 'members' ? (
+            <View style={[styles.inlineSectionCard, { backgroundColor: colors.surfaceRaised }]}>
+              <View style={styles.inlineSectionHeader}>
+                <ThemedText style={[styles.inlineSectionTitle, { color: colors.textPrimary }]}>Add members</ThemedText>
+                <Pressable onPress={() => setInlineSection(null)}>
+                  <MaterialIcons name="close" size={18} color={colors.textMuted} />
+                </Pressable>
+              </View>
+              <ThemedText style={[styles.inlineSectionHint, { color: colors.textSecondary }]}>Comma separated names</ThemedText>
+              <Controller
+                control={form.control}
+                name="membersRaw"
+                render={({ field: { value, onChange } }) => (
+                  <BottomSheetInput
+                    value={value}
+                    onChangeText={onChange}
+                    placeholder="Alex, Maya, Chris"
+                    placeholderTextColor={colors.textMuted}
+                    style={[styles.input, { color: colors.textPrimary, backgroundColor: colors.surface }]}
+                  />
+                )}
+              />
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => toggleInlineSection('members')}
+              style={[styles.optionRow, { backgroundColor: colors.surfaceRaised }]}>
               <View>
                 <ThemedText style={[styles.optionLabel, { color: colors.textPrimary }]}>Add members</ThemedText>
-                <ThemedText style={[styles.optionMeta, { color: colors.textSecondary }]}> 
+                <ThemedText style={[styles.optionMeta, { color: colors.textSecondary }]}>
                   {membersCount > 0 ? `${membersCount} added` : 'Not set'}
                 </ThemedText>
               </View>
               <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
             </Pressable>
+          )}
 
-            <Pressable onPress={() => setStepSheet('budget')} style={[styles.optionRow, { backgroundColor: colors.surfaceRaised }]}>
+          {inlineSection === 'budget' ? (
+            <View style={[styles.inlineSectionCard, { backgroundColor: colors.surfaceRaised }]}>
+              <View style={styles.inlineSectionHeader}>
+                <ThemedText style={[styles.inlineSectionTitle, { color: colors.textPrimary }]}>Set budget limit</ThemedText>
+                <Pressable onPress={() => setInlineSection(null)}>
+                  <MaterialIcons name="close" size={18} color={colors.textMuted} />
+                </Pressable>
+              </View>
+              <ThemedText style={[styles.inlineSectionHint, { color: colors.textSecondary }]}>Enter monthly limit</ThemedText>
+              <Controller
+                control={form.control}
+                name="budgetLimitRaw"
+                render={({ field: { value, onChange } }) => (
+                  <BottomSheetInput
+                    value={value}
+                    onChangeText={onChange}
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                    placeholderTextColor={colors.textMuted}
+                    style={[styles.input, { color: colors.textPrimary, backgroundColor: colors.surface }]}
+                  />
+                )}
+              />
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => toggleInlineSection('budget')}
+              style={[styles.optionRow, { backgroundColor: colors.surfaceRaised }]}>
               <View>
                 <ThemedText style={[styles.optionLabel, { color: colors.textPrimary }]}>Set budget limit</ThemedText>
-                <ThemedText style={[styles.optionMeta, { color: colors.textSecondary }]}> 
+                <ThemedText style={[styles.optionMeta, { color: colors.textSecondary }]}>
                   {hasBudget ? 'Configured' : 'Not set'}
                 </ThemedText>
               </View>
               <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
             </Pressable>
-          </View>
-
-          <View style={styles.footerSpace}>
-            <Button label="Save" onPress={form.handleSubmit(submit)} />
-          </View>
+          )}
         </View>
-      </BottomSheet>
 
-      <BottomSheet isVisible={stepSheet === 'members'} onClose={() => setStepSheet('none')} fitToContent>
-        <View style={styles.stepContainer}>
-          <ThemedText style={[styles.stepTitle, { color: colors.textPrimary }]}>Add members</ThemedText>
-          <ThemedText style={[styles.stepHint, { color: colors.textSecondary }]}>Comma separated names</ThemedText>
-          <Controller
-            control={form.control}
-            name="membersRaw"
-            render={({ field: { value, onChange } }) => (
-              <BottomSheetInput
-                value={value}
-                onChangeText={onChange}
-                placeholder="Alex, Maya, Chris"
-                placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised }]}
-              />
-            )}
-          />
-          <Button label="Done" onPress={() => setStepSheet('none')} />
+        <View style={styles.footerSpace}>
+          <Button label="Save" onPress={form.handleSubmit(submit)} />
         </View>
-      </BottomSheet>
-
-      <BottomSheet isVisible={stepSheet === 'budget'} onClose={() => setStepSheet('none')} fitToContent>
-        <View style={styles.stepContainer}>
-          <ThemedText style={[styles.stepTitle, { color: colors.textPrimary }]}>Set budget limit</ThemedText>
-          <ThemedText style={[styles.stepHint, { color: colors.textSecondary }]}>Enter monthly limit</ThemedText>
-          <Controller
-            control={form.control}
-            name="budgetLimitRaw"
-            render={({ field: { value, onChange } }) => (
-              <BottomSheetInput
-                value={value}
-                onChangeText={onChange}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.textPrimary, backgroundColor: colors.surfaceRaised }]}
-              />
-            )}
-          />
-          <Button label="Done" onPress={() => setStepSheet('none')} />
-        </View>
-      </BottomSheet>
-    </>
+      </View>
+    </BottomSheet>
   );
 }
 
@@ -285,19 +299,25 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
   },
-  footerSpace: {
-    marginTop: 4,
+  inlineSectionCard: {
+    borderRadius: 14,
+    gap: 8,
+    padding: 12,
   },
-  stepContainer: {
-    gap: 12,
-    paddingBottom: 14,
+  inlineSectionHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
   },
-  stepTitle: {
-    fontSize: 23,
+  inlineSectionTitle: {
+    fontSize: 20,
     fontWeight: '700',
   },
-  stepHint: {
+  inlineSectionHint: {
     fontSize: 14,
     fontWeight: '500',
+  },
+  footerSpace: {
+    marginTop: 4,
   },
 });

@@ -55,7 +55,7 @@ export default function HomeScreen() {
       } else {
         map.set(expense.categoryId, {
           categoryName: expense.categoryName ?? 'Other',
-          categoryIcon: expense.categoryIcon ?? 'circle-help',
+          categoryIcon: expense.categoryIcon ?? '🧩',
           categoryColor: expense.categoryColor ?? '#7D858F',
           total: expense.amountCents,
         });
@@ -123,7 +123,7 @@ export default function HomeScreen() {
               <View key={item.id} style={[styles.transactionRow, { borderBottomColor: colors.border }]}>
                 <View style={styles.row}>
                 <View style={styles.rowLeft}>
-                  <CategoryIcon icon={item.categoryIcon ?? 'circle-help'} color={item.categoryColor ?? '#7D858F'} />
+                  <CategoryIcon icon={item.categoryIcon ?? '🧩'} color={item.categoryColor ?? '#7D858F'} />
                   <View>
                     <ThemedText style={[styles.rowTitle, { color: colors.textPrimary }]}>{item.title}</ThemedText>
                     <ThemedText style={[styles.rowMeta, { color: colors.textSecondary }]}>Today • {item.categoryName ?? 'Other'}</ThemedText>

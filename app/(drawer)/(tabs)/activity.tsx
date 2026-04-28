@@ -342,7 +342,7 @@ export default function ActivityScreen() {
             <Card style={styles.itemCard}>
               <View style={styles.rowTop}>
                 <View style={styles.rowLeft}>
-                  <CategoryIcon icon={item.categoryIcon ?? 'circle-help'} color={item.categoryColor ?? '#7D858F'} />
+                  <CategoryIcon icon={item.categoryIcon ?? '🧩'} color={item.categoryColor ?? '#7D858F'} />
                   <View>
                     <ThemedText style={[styles.itemTitle, { color: colors.textPrimary }]}>{item.title}</ThemedText>
                     <ThemedText style={[styles.itemMeta, { color: colors.textSecondary }]}>
