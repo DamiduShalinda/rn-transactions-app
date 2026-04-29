@@ -66,7 +66,7 @@ export function ThemedText({
             : type === 'link'
               ? 'body'
               : type;
-  const baseStyle = typography[normalizedType];
+  const baseStyle = typography[normalizedType] as TextStyle;
 
   const scaledBaseStyle: TextStyle = {
     ...baseStyle,
