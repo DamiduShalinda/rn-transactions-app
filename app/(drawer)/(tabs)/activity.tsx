@@ -9,7 +9,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { CategoryIcon } from '@/components/ui/category-icon';
 import { DrawerMenuButton } from '@/components/ui/drawer-menu-button';
 import { FilterChip } from '@/components/ui/filter-chip';
@@ -270,7 +269,7 @@ export default function ActivityScreen() {
   const sections = useMemo(() => groupByDate(filtered), [filtered]);
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: '#FFFFFF' }]}>
       <View style={styles.topBar}>
         <View style={styles.titleRow}>
           <DrawerMenuButton />
@@ -330,30 +329,36 @@ export default function ActivityScreen() {
           </View>
         }
         renderSectionHeader={({ section }) => (
-          <View style={[styles.sectionHeader, { backgroundColor: colors.background }]}>
+          <View style={[styles.sectionHeader, { backgroundColor: '#FFFFFF' }]}>
             <ThemedText style={[styles.sectionTitle, { color: colors.textSecondary }]}>{section.title}</ThemedText>
           </View>
         )}
         renderItem={({ item }) => {
           const budgetId = allocations.find((allocation) => allocation.expenseId === item.id)?.budgetId;
           const budgetName = budgets.find((budget) => budget.id === budgetId)?.name;
+          const spentDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(item.spentAt));
+          const subtitleParts = [
+            item.categoryName ?? 'Other',
+            spentDate,
+            item.paymentStatus === 'paid' ? 'Paid' : 'Not paid',
+            budgetName,
+          ].filter(Boolean);
 
           return (
-            <Card style={styles.itemCard}>
+            <View style={styles.itemRow}>
               <View style={styles.rowTop}>
                 <View style={styles.rowLeft}>
                   <CategoryIcon icon={item.categoryIcon ?? '🧩'} color={item.categoryColor ?? '#7D858F'} />
                   <View>
                     <ThemedText style={[styles.itemTitle, { color: colors.textPrimary }]}>{item.title}</ThemedText>
-                    <ThemedText style={[styles.itemMeta, { color: colors.textSecondary }]}>
-                      {item.categoryName} • {item.paymentStatus === 'paid' ? 'Paid' : 'Not paid'}
-                      {budgetName ? ` • ${budgetName}` : ''}
+                    <ThemedText style={styles.itemMeta}>
+                      {subtitleParts.join(' | ')}
                     </ThemedText>
                   </View>
                 </View>
                 <ThemedText style={[styles.itemAmount, { color: colors.textPrimary }]}>{formatMoney(item.amountCents)}</ThemedText>
               </View>
-            </Card>
+            </View>
           );
         }}
         ListEmptyComponent={<ThemedText style={{ color: colors.textSecondary }}>No transactions match your filters.</ThemedText>}
@@ -581,8 +586,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
-  itemCard: {
-    marginBottom: 8,
+  itemRow: {
+    borderBottomColor: '#E7ECE8',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginBottom: 2,
+    paddingBottom: 10,
+    paddingHorizontal: 2,
+    paddingTop: 4,
   },
   rowTop: {
     alignItems: 'center',
@@ -600,6 +610,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   itemMeta: {
+    color: '#8A8A8A',
     fontSize: 13,
     fontWeight: '500',
   },

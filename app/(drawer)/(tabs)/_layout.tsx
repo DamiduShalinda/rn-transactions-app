@@ -19,17 +19,25 @@ export default function TabLayout() {
       <Tabs
         screenOptions={{
           headerShown: false,
+          sceneStyle: {
+            backgroundColor: '#FFFFFF',
+          },
           tabBarButton: HapticTab,
           tabBarHideOnKeyboard: true,
           tabBarActiveTintColor: colors.accentStrong,
           tabBarInactiveTintColor: colors.textMuted,
           tabBarStyle: {
-            backgroundColor: colors.tabBar,
+            backgroundColor: '#FFFFFF',
             borderTopColor: colors.border,
             borderTopWidth: 1,
             height: 62 + insets.bottom,
             paddingBottom: Math.max(insets.bottom, 10),
             paddingTop: 8,
+            elevation: 8,
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: -2 },
+            shadowOpacity: 0.08,
+            shadowRadius: 8,
           },
           tabBarLabelStyle: {
             ...typography.caption,

@@ -28,7 +28,7 @@ export const themeTokens = {
 
 export const budgetPalettes = {
   light: {
-    background: themeTokens.light.background,
+    background: '#FFFFFF',
     surface: themeTokens.light.surface,
     surfaceRaised: '#FAFCF8',
     surfaceMuted: '#EEF4ED',
