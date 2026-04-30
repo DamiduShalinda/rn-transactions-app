@@ -1,105 +1,90 @@
 import { Ionicons } from '@expo/vector-icons';
-import AntDesign from '@expo/vector-icons/AntDesign';
-import Foundation from '@expo/vector-icons/Foundation';
+import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { BlurView } from 'expo-blur';
 import { Tabs } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddExpenseSheet } from '@/components/add-expense-sheet';
-import { HapticTab } from '@/components/haptic-tab';
-import { typography } from '@/constants/typography';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
 
-export default function TabLayout() {
+const icons = {
+  index: 'home-outline',
+  activity: 'time-outline',
+  spaces: 'people-outline',
+  budgets: 'wallet-outline',
+} as const;
+
+function LiquidGlassTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const { colors } = useBudgetTheme();
   const insets = useSafeAreaInsets();
 
+  const visibleRoutes = state.routes.filter(
+    (route) => route.name !== 'settings' && route.name !== 'categories',
+  );
+
+  return (
+    <View style={[styles.tabBarWrapper, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+      <BlurView intensity={80} tint="light" style={styles.glassBar}>
+        {visibleRoutes.map((route) => {
+          const focused = state.routes[state.index]?.key === route.key;
+          const options = descriptors[route.key].options;
+          const label = typeof options.title === 'string' ? options.title : route.name;
+          const iconName = icons[route.name as keyof typeof icons] ?? 'ellipse-outline';
+
+          const onPress = () => {
+            const event = navigation.emit({
+              type: 'tabPress',
+              target: route.key,
+              canPreventDefault: true,
+            });
+
+            if (!focused && !event.defaultPrevented) {
+              navigation.navigate(route.name, route.params);
+            }
+          };
+
+          return (
+            <Pressable key={route.key} onPress={onPress} style={styles.tabItem}>
+              <View style={[styles.iconBubble, focused && { backgroundColor: colors.accentStrong }]}>
+                <Ionicons
+                  name={iconName}
+                  size={20}
+                  color={focused ? '#FFFFFF' : colors.textMuted}
+                />
+              </View>
+
+              <Text
+                style={[
+                  styles.tabLabel,
+                  { color: focused ? colors.accentStrong : colors.textMuted },
+                ]}>
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </BlurView>
+    </View>
+  );
+}
+
+export default function TabLayout() {
   return (
     <View style={styles.container}>
       <Tabs
+        tabBar={(props) => <LiquidGlassTabBar {...props} />}
         screenOptions={{
           headerShown: false,
-          sceneStyle: {
-            backgroundColor: '#FFFFFF',
-          },
-          tabBarButton: HapticTab,
           tabBarHideOnKeyboard: true,
-          tabBarActiveTintColor: colors.accentStrong,
-          tabBarInactiveTintColor: colors.textMuted,
-          tabBarStyle: {
-            backgroundColor: '#FFFFFF',
-            borderTopColor: colors.border,
-            borderTopWidth: 1,
-            height: 62 + insets.bottom,
-            paddingBottom: Math.max(insets.bottom, 10),
-            paddingTop: 8,
-            elevation: 8,
-            shadowColor: '#000000',
-            shadowOffset: { width: 0, height: -2 },
-            shadowOpacity: 0.08,
-            shadowRadius: 8,
-          },
-          tabBarLabelStyle: {
-            ...typography.caption,
-            fontWeight: '700',
-          },
         }}>
-        <Tabs.Screen
-          name="index"
-          options={{
-            title: 'Home',
-            tabBarIcon: ({ color, focused }) => (
-              <View style={[styles.iconPill, focused ? { backgroundColor: colors.mint } : styles.iconPillInactive]}>
-                <Foundation name="home" size={22} color={color} />
-              </View>
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="activity"
-          options={{
-            title: 'Activity',
-            tabBarIcon: ({ color, focused }) => (
-              <View style={[styles.iconPill, focused ? { backgroundColor: colors.mint } : styles.iconPillInactive]}>
-                <AntDesign name="history" size={20} color={color} />
-              </View>
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="spaces"
-          options={{
-            title: 'Spaces',
-            tabBarIcon: ({ color, focused }) => (
-              <View style={[styles.iconPill, focused ? { backgroundColor: colors.mint } : styles.iconPillInactive]}>
-                <Ionicons name="people" size={22} color={color} />
-              </View>
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="budgets"
-          options={{
-            title: 'Budgets',
-            tabBarIcon: ({ color, focused }) => (
-              <View style={[styles.iconPill, focused ? { backgroundColor: colors.border } : styles.iconPillInactive]}>
-                <Ionicons name="wallet" size={22} color={color} />
-              </View>
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="settings"
-          options={{
-            href: null,
-          }}
-        />
-        <Tabs.Screen
-          name="categories"
-          options={{
-            href: null,
-          }}
-        />
+        <Tabs.Screen name="index" options={{ title: 'Home' }} />
+        <Tabs.Screen name="activity" options={{ title: 'Activity' }} />
+        <Tabs.Screen name="spaces" options={{ title: 'Spaces' }} />
+        <Tabs.Screen name="budgets" options={{ title: 'Budgets' }} />
+
+        <Tabs.Screen name="settings" options={{ href: null }} />
+        <Tabs.Screen name="categories" options={{ href: null }} />
       </Tabs>
 
       <AddExpenseSheet />
@@ -111,15 +96,38 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  iconPill: {
-    alignItems: 'center',
-    borderRadius: 999,
-    justifyContent: 'center',
-    minHeight: 28,
-    minWidth: 56,
-    paddingHorizontal: 10,
+  tabBarWrapper: {
+    position: 'absolute',
+    left: 18,
+    right: 18,
+    bottom: 0,
   },
-  iconPillInactive: {
-    backgroundColor: 'transparent',
+  glassBar: {
+    height: 76,
+    borderRadius: 38,
+    overflow: 'hidden',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    backgroundColor: 'rgba(255,255,255,0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.7)',
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  iconBubble: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabLabel: {
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

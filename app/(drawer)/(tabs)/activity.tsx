@@ -1,21 +1,53 @@
+import {
+  Button as SwiftButton,
+  HStack,
+  Host,
+  Image,
+  Label,
+  List,
+  Section,
+  Spacer,
+  Text,
+  TextField,
+  VStack,
+} from '@expo/ui/swift-ui';
+import {
+  autocorrectionDisabled,
+  buttonStyle,
+  controlSize,
+  font,
+  foregroundStyle,
+  frame,
+  glassEffect,
+  keyboardType,
+  labelStyle,
+  listRowSeparator,
+  listSectionSpacing,
+  listStyle,
+  monospacedDigit,
+  padding,
+  scrollContentBackground,
+  submitLabel,
+  tint,
+} from '@expo/ui/swift-ui/modifiers';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { DrawerActions } from '@react-navigation/native';
 import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useNavigation } from 'expo-router';
+import type { ComponentProps } from 'react';
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, SectionList, StyleSheet, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Platform, PlatformColor, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/button';
-import { CategoryIcon } from '@/components/ui/category-icon';
-import { DrawerMenuButton } from '@/components/ui/drawer-menu-button';
+import { Button as NativeButton } from '@/components/ui/button';
 import { FilterChip } from '@/components/ui/filter-chip';
 import { budgetsQuery, categoriesQuery, expenseAllocationsQuery, expensesQuery, spacesQuery } from '@/db';
 import { useActivityFilterStore } from '@/features/activity/store';
 import { filterExpenses, groupByDate } from '@/features/expenses/selectors';
 import { useBudgetTheme } from '@/hooks/use-budget-theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useCurrencyFormatter } from '@/hooks/use-currency-formatter';
 import type { ExpenseFilterInput } from '@/db';
 
@@ -27,6 +59,32 @@ const quickFilters = [
 ] as const;
 
 type MoreSection = 'budget' | 'payment' | 'type' | 'space' | null;
+type SystemImage = ComponentProps<typeof Label>['systemImage'];
+
+function getCategorySystemImage(name?: string | null): SystemImage {
+  const normalized = name?.toLowerCase() ?? '';
+
+  if (normalized.includes('food') || normalized.includes('dining') || normalized.includes('restaurant')) {
+    return 'fork.knife.circle.fill';
+  }
+  if (normalized.includes('transport') || normalized.includes('travel') || normalized.includes('fuel')) {
+    return 'car.circle.fill';
+  }
+  if (normalized.includes('home') || normalized.includes('rent')) {
+    return 'house.circle.fill';
+  }
+  if (normalized.includes('shop') || normalized.includes('grocer')) {
+    return 'cart.circle.fill';
+  }
+  if (normalized.includes('health') || normalized.includes('medical')) {
+    return 'cross.case.circle.fill';
+  }
+  if (normalized.includes('entertainment') || normalized.includes('movie')) {
+    return 'play.tv.fill';
+  }
+
+  return 'creditcard.circle.fill';
+}
 
 function cloneFilters(filters: ExpenseFilterInput): ExpenseFilterInput {
   return {
@@ -53,14 +111,17 @@ function isSameDayRange(from?: number, to?: number) {
 export default function ActivityScreen() {
   const { colors } = useBudgetTheme();
   const { formatMoney } = useCurrencyFormatter();
+  const navigation = useNavigation();
+  const colorScheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const params = useLocalSearchParams<{ budgetId?: string }>();
   const { filters, setFilters, resetFilters } = useActivityFilterStore();
 
   const [sheetVisible, setSheetVisible] = useState(false);
-  const [draftFilters, setDraftFilters] = useState<ExpenseFilterInput>(cloneFilters(filters));
+  const [draftFilters, setDraftFilters] = useState<ExpenseFilterInput>(() => cloneFilters(filters));
   const [activeMoreSection, setActiveMoreSection] = useState<MoreSection>(null);
   const [isIosDatePickerVisible, setIosDatePickerVisible] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const [searchFieldKey, setSearchFieldKey] = useState(0);
 
   const { data: expenses = [] } = useLiveQuery(expensesQuery());
   const { data: allocations = [] } = useLiveQuery(expenseAllocationsQuery());
@@ -164,6 +225,7 @@ export default function ActivityScreen() {
 
   function resetSheetFilters() {
     resetFilters();
+    setSearchFieldKey((value) => value + 1);
     setDraftFilters(cloneFilters({
       quick: 'all',
       paymentStatus: 'all',
@@ -269,100 +331,179 @@ export default function ActivityScreen() {
   const sections = useMemo(() => groupByDate(filtered), [filtered]);
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: '#FFFFFF' }]}>
-      <View style={styles.topBar}>
-        <View style={styles.titleRow}>
-          <DrawerMenuButton />
-          <View>
-            <ThemedText style={[styles.title, { color: colors.textPrimary }]}>Activity</ThemedText>
-            <ThemedText style={[styles.subtitle, { color: colors.textSecondary }]}>Track where your money went</ThemedText>
-          </View>
-        </View>
-      </View>
-
-      <SectionList
-        sections={sections}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.content}
-        stickySectionHeadersEnabled
-        ListHeaderComponent={
-          <View style={styles.headerStack}>
-            <View style={styles.searchRow}>
-              <TextInput
-                value={filters.search ?? ''}
-                onChangeText={(search) => setFilters({ search })}
-                placeholder="Search merchant or note"
-                placeholderTextColor={colors.textMuted}
-                style={[styles.search, { color: colors.textPrimary, backgroundColor: colors.surface, borderColor: colors.border }]}
+    <View style={styles.safeArea}>
+      <Host
+        colorScheme={colorScheme}
+        style={styles.host}
+        useViewportSizeMeasurement>
+        <List
+          modifiers={[
+            listStyle('insetGrouped'),
+            scrollContentBackground('hidden'),
+            listSectionSpacing('compact'),
+            tint(colors.accentStrong),
+          ]}>
+          <Section>
+            <HStack
+              spacing={12}
+              modifiers={[padding({ vertical: 10 }), listRowSeparator('hidden')]}>
+              <SwiftButton
+                label="Menu"
+                systemImage="sidebar.left"
+                onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+                modifiers={[buttonStyle('glass'), controlSize('regular'), labelStyle('iconOnly'), tint(colors.accentStrong)]}
               />
-              <Pressable
+
+              <VStack alignment="leading" spacing={2}>
+                <Text modifiers={[font({ size: 32, weight: 'bold', design: 'rounded' })]}>Activity</Text>
+                <Text
+                  modifiers={[
+                    font({ size: 13, weight: 'medium' }),
+                    foregroundStyle({ type: 'hierarchical', style: 'secondary' }),
+                  ]}>
+                  Track where your money went
+                </Text>
+              </VStack>
+
+              <Spacer />
+
+              <SwiftButton
+                label="Filters"
+                systemImage={hasAdvancedFilters ? 'line.3.horizontal.decrease.circle.fill' : 'line.3.horizontal.decrease.circle'}
                 onPress={openFilterSheet}
-                style={[
-                  styles.filterButton,
-                  {
-                    backgroundColor: hasAdvancedFilters ? colors.mint : colors.surfaceRaised,
-                    borderColor: hasAdvancedFilters ? colors.mint : colors.border,
-                  },
+                modifiers={[
+                  buttonStyle(hasAdvancedFilters ? 'glassProminent' : 'glass'),
+                  controlSize('regular'),
+                  labelStyle('iconOnly'),
+                  tint(colors.accentStrong),
+                ]}
+              />
+            </HStack>
+          </Section>
+
+          <Section>
+            <VStack alignment="leading" spacing={12} modifiers={[padding({ vertical: 8 })]}>
+              <HStack
+                spacing={8}
+                modifiers={[
+                  padding({ horizontal: 12, vertical: 10 }),
+                  glassEffect({
+                    glass: { variant: 'regular', interactive: true, tint: '#FFFFFF55' },
+                    shape: 'roundedRectangle',
+                    cornerRadius: 18,
+                  }),
                 ]}>
-                <MaterialIcons name="tune" size={20} color={colors.textPrimary} />
-              </Pressable>
-            </View>
-
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
-              {quickFilters.map((filter) => (
-                <FilterChip
-                  key={filter.key}
-                  label={filter.label}
-                  selected={(filters.quick ?? 'all') === filter.key}
-                  onPress={() => applyQuickFilter(filter.key)}
+                <Image systemName="magnifyingglass" size={17} color={colors.textMuted} />
+                <TextField
+                  key={`activity-search-${searchFieldKey}`}
+                  defaultValue={filters.search ?? ''}
+                  placeholder="Search merchant or note"
+                  onValueChange={(search) => setFilters({ search })}
+                  modifiers={[
+                    frame({ minHeight: 28, maxWidth: 1000 }),
+                    submitLabel('search'),
+                    keyboardType('web-search'),
+                    autocorrectionDisabled(),
+                  ]}
                 />
-              ))}
-            </ScrollView>
+              </HStack>
 
-            {activeFilterChips.length ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.activeRow}>
-                {activeFilterChips.map((chip) => (
-                  <FilterChip key={chip.key} label={`${chip.label} ✕`} selected onPress={chip.clear} />
-                ))}
-              </ScrollView>
-            ) : null}
-          </View>
-        }
-        renderSectionHeader={({ section }) => (
-          <View style={[styles.sectionHeader, { backgroundColor: '#FFFFFF' }]}>
-            <ThemedText style={[styles.sectionTitle, { color: colors.textSecondary }]}>{section.title}</ThemedText>
-          </View>
-        )}
-        renderItem={({ item }) => {
-          const budgetId = allocations.find((allocation) => allocation.expenseId === item.id)?.budgetId;
-          const budgetName = budgets.find((budget) => budget.id === budgetId)?.name;
-          const spentDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(item.spentAt));
-          const subtitleParts = [
-            item.categoryName ?? 'Other',
-            spentDate,
-            item.paymentStatus === 'paid' ? 'Paid' : 'Not paid',
-            budgetName,
-          ].filter(Boolean);
+              <HStack spacing={8}>
+                {quickFilters.map((filter) => {
+                  const selected = (filters.quick ?? 'all') === filter.key;
+                  return (
+                    <SwiftButton
+                      key={filter.key}
+                      label={filter.label}
+                      onPress={() => applyQuickFilter(filter.key)}
+                      modifiers={[
+                        buttonStyle(selected ? 'glassProminent' : 'glass'),
+                        controlSize('regular'),
+                        tint(selected ? colors.accentStrong : colors.textMuted),
+                      ]}
+                    />
+                  );
+                })}
+              </HStack>
 
-          return (
-            <View style={styles.itemRow}>
-              <View style={styles.rowTop}>
-                <View style={styles.rowLeft}>
-                  <CategoryIcon icon={item.categoryIcon ?? '🧩'} color={item.categoryColor ?? '#7D858F'} />
-                  <View>
-                    <ThemedText style={[styles.itemTitle, { color: colors.textPrimary }]}>{item.title}</ThemedText>
-                    <ThemedText style={styles.itemMeta}>
-                      {subtitleParts.join(' | ')}
-                    </ThemedText>
-                  </View>
-                </View>
-                <ThemedText style={[styles.itemAmount, { color: colors.textPrimary }]}>{formatMoney(item.amountCents)}</ThemedText>
-              </View>
-            </View>
-          );
-        }}
-        ListEmptyComponent={<ThemedText style={{ color: colors.textSecondary }}>No transactions match your filters.</ThemedText>}
-      />
+              {activeFilterChips.length ? (
+                <VStack alignment="leading" spacing={8}>
+                  {activeFilterChips.slice(0, 4).map((chip) => (
+                    <SwiftButton
+                      key={chip.key}
+                      label={`${chip.label}  Clear`}
+                      systemImage="xmark.circle.fill"
+                      onPress={chip.clear}
+                      modifiers={[buttonStyle('glass'), controlSize('small'), tint(colors.accentStrong)]}
+                    />
+                  ))}
+                </VStack>
+              ) : null}
+            </VStack>
+          </Section>
+
+          {sections.map((section) => (
+            <Section key={section.key} title={section.title}>
+              {section.data.map((item) => {
+                const budgetId = allocations.find((allocation) => allocation.expenseId === item.id)?.budgetId;
+                const budgetName = budgets.find((budget) => budget.id === budgetId)?.name;
+                const spentDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(item.spentAt));
+                const subtitleParts = [
+                  item.categoryName ?? 'Other',
+                  spentDate,
+                  item.paymentStatus === 'paid' ? 'Paid' : 'Not paid',
+                  budgetName,
+                ].filter(Boolean);
+
+                return (
+                  <HStack key={item.id} spacing={12} modifiers={[padding({ vertical: 2 })]}>
+                    <Image
+                      systemName={getCategorySystemImage(item.categoryName)}
+                      size={36}
+                      color={item.categoryColor ?? colors.accentStrong}
+                    />
+
+                    <VStack alignment="leading" spacing={3}>
+                      <Text modifiers={[font({ size: 16, weight: 'semibold' })]}>{item.title}</Text>
+                      <Text
+                        modifiers={[
+                          font({ size: 13, weight: 'medium' }),
+                          foregroundStyle({ type: 'hierarchical', style: 'secondary' }),
+                        ]}>
+                        {subtitleParts.join(' | ')}
+                      </Text>
+                    </VStack>
+
+                    <Spacer />
+
+                    <Text
+                      modifiers={[
+                        font({ size: 16, weight: 'bold', design: 'rounded' }),
+                        foregroundStyle(colors.textPrimary),
+                        monospacedDigit(),
+                      ]}>
+                      {formatMoney(item.amountCents)}
+                    </Text>
+                  </HStack>
+                );
+              })}
+            </Section>
+          ))}
+
+          {!sections.length ? (
+            <Section>
+              <Label
+                title="No transactions match your filters"
+                systemImage="tray.fill"
+                modifiers={[
+                  padding({ vertical: 10 }),
+                  foregroundStyle({ type: 'hierarchical', style: 'secondary' }),
+                ]}
+              />
+            </Section>
+          ) : null}
+        </List>
+      </Host>
 
       <BottomSheet isVisible={sheetVisible} onClose={() => setSheetVisible(false)} snapPoints={['72%']}>
         <View style={styles.sheet}>
@@ -503,18 +644,23 @@ export default function ActivityScreen() {
           <View style={[styles.separator, { backgroundColor: colors.border }]} />
 
           <View style={styles.actions}>
-            <Button label="Reset" variant="secondary" onPress={resetSheetFilters} style={styles.actionButton} />
-            <Button label="Apply" onPress={applySheetFilters} style={styles.actionButton} />
+            <NativeButton label="Reset" variant="secondary" onPress={resetSheetFilters} style={styles.actionButton} />
+            <NativeButton label="Apply" onPress={applySheetFilters} style={styles.actionButton} />
           </View>
         </View>
       </BottomSheet>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
+    backgroundColor: PlatformColor('systemGroupedBackground'),
+  },
+  host: {
+    flex: 1,
+    backgroundColor: PlatformColor('systemGroupedBackground'),
   },
   content: {
     gap: 10,
